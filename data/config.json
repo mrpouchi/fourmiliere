@@ -1,0 +1,557 @@
+{
+ "seed": {
+  "value": 1
+ },
+ "volume": {
+  "value": 0.5,
+  "min": 0,
+  "max": 1,
+  "step": 0.05
+ },
+ "queen_speed": {
+  "value": 80,
+  "min": 40,
+  "max": 140,
+  "step": 5
+ },
+ "acid_damage": {
+  "value": 1,
+  "min": 0.25,
+  "max": 4,
+  "step": 0.25
+ },
+ "acid_interval": {
+  "value": 0.36,
+  "min": 0.1,
+  "max": 1,
+  "step": 0.02
+ },
+ "acid_speed": {
+  "value": 170,
+  "min": 80,
+  "max": 320,
+  "step": 10
+ },
+ "acid_life": {
+  "value": 1.4,
+  "min": 0.4,
+  "max": 3,
+  "step": 0.1
+ },
+ "dash_speed": {
+  "value": 270,
+  "min": 120,
+  "max": 450,
+  "step": 10
+ },
+ "dash_time": {
+  "value": 0.16,
+  "min": 0.06,
+  "max": 0.4,
+  "step": 0.01
+ },
+ "dash_cooldown": {
+  "value": 0.9,
+  "min": 0.2,
+  "max": 3,
+  "step": 0.05
+ },
+ "hurt_invuln": {
+  "value": 1,
+  "min": 0.3,
+  "max": 2.5,
+  "step": 0.1
+ },
+ "queen_light": {
+  "value": 70,
+  "min": 30,
+  "max": 140,
+  "step": 5
+ },
+ "ambient_light": {
+  "value": 0.42,
+  "min": 0.1,
+  "max": 1,
+  "step": 0.02
+ },
+ "legion_pellets": {
+  "value": 5,
+  "min": 1,
+  "max": 9,
+  "step": 1
+ },
+ "legion_spread": {
+  "value": 0.42,
+  "min": 0.1,
+  "max": 1,
+  "step": 0.02
+ },
+ "legion_life": {
+  "value": 0.42,
+  "min": 0.2,
+  "max": 1.5,
+  "step": 0.02
+ },
+ "legion_damage": {
+  "value": 0.7,
+  "min": 0.2,
+  "max": 3,
+  "step": 0.05
+ },
+ "legion_interval": {
+  "value": 0.5,
+  "min": 0.15,
+  "max": 1.5,
+  "step": 0.05
+ },
+ "bullet_interval": {
+  "value": 1,
+  "min": 0.3,
+  "max": 3,
+  "step": 0.05
+ },
+ "bullet_damage": {
+  "value": 3.5,
+  "min": 1,
+  "max": 10,
+  "step": 0.25
+ },
+ "fire_interval": {
+  "value": 0.12,
+  "min": 0.05,
+  "max": 0.5,
+  "step": 0.01
+ },
+ "fire_damage": {
+  "value": 0.3,
+  "min": 0.05,
+  "max": 2,
+  "step": 0.05
+ },
+ "fire_pellets": {
+  "value": 3,
+  "min": 1,
+  "max": 7,
+  "step": 1
+ },
+ "fire_spread": {
+  "value": 0.3,
+  "min": 0.05,
+  "max": 1,
+  "step": 0.05
+ },
+ "fire_life": {
+  "value": 0.3,
+  "min": 0.1,
+  "max": 1,
+  "step": 0.02
+ },
+ "silk_interval": {
+  "value": 0.7,
+  "min": 0.2,
+  "max": 2,
+  "step": 0.05
+ },
+ "silk_life": {
+  "value": 6,
+  "min": 1,
+  "max": 15,
+  "step": 0.5
+ },
+ "silk_dps": {
+  "value": 2.2,
+  "min": 0.5,
+  "max": 8,
+  "step": 0.1
+ },
+ "fam_damage": {
+  "value": 0.6,
+  "min": 0.1,
+  "max": 3,
+  "step": 0.1
+ },
+ "music_volume": {
+  "value": 0.6,
+  "min": 0,
+  "max": 1,
+  "step": 0.05
+ },
+ "wasp_hp": {
+  "value": 4,
+  "min": 1,
+  "max": 20,
+  "step": 0.5
+ },
+ "gnat_hp": {
+  "value": 1,
+  "min": 0.5,
+  "max": 5,
+  "step": 0.5
+ },
+ "worm_hp": {
+  "value": 6,
+  "min": 1,
+  "max": 20,
+  "step": 0.5
+ },
+ "roller_hp": {
+  "value": 7,
+  "min": 1,
+  "max": 20,
+  "step": 0.5
+ },
+ "rhino_hp": {
+  "value": 160,
+  "min": 30,
+  "max": 500,
+  "step": 10
+ },
+ "mantis_hp": {
+  "value": 280,
+  "min": 50,
+  "max": 800,
+  "step": 10
+ },
+ "wasp_queen_hp": {
+  "value": 420,
+  "min": 80,
+  "max": 1000,
+  "step": 10
+ },
+ "rooms_floor3": {
+  "value": 13,
+  "min": 6,
+  "max": 18,
+  "step": 1
+ },
+ "budget_floor3": {
+  "value": 10,
+  "min": 2,
+  "max": 20,
+  "step": 0.5
+ },
+ "budget_max3": {
+  "value": 18,
+  "min": 4,
+  "max": 28,
+  "step": 1
+ },
+ "chest_chance": {
+  "value": 0.12,
+  "min": 0,
+  "max": 1,
+  "step": 0.02
+ },
+ "key_drop": {
+  "value": 0.1,
+  "min": 0,
+  "max": 1,
+  "step": 0.02
+ },
+ "price_key": {
+  "value": 4,
+  "min": 1,
+  "max": 20,
+  "step": 1
+ },
+ "champion_chance": {
+  "value": 0.12,
+  "min": 0,
+  "max": 1,
+  "step": 0.02
+ },
+ "orbit_damage": {
+  "value": 1.5,
+  "min": 0.25,
+  "max": 5,
+  "step": 0.25
+ },
+ "rage_time": {
+  "value": 5,
+  "min": 1,
+  "max": 12,
+  "step": 0.5
+ },
+ "reine_soldiers": {
+  "value": 3,
+  "min": 0,
+  "max": 8,
+  "step": 1
+ },
+ "worker_cap": {
+  "value": 10,
+  "min": 3,
+  "max": 24,
+  "step": 1
+ },
+ "soldier_hp": {
+  "value": 3,
+  "min": 1,
+  "max": 10,
+  "step": 1
+ },
+ "worker_hp": {
+  "value": 2,
+  "min": 1,
+  "max": 10,
+  "step": 1
+ },
+ "worker_invuln": {
+  "value": 0.8,
+  "min": 0.2,
+  "max": 2,
+  "step": 0.1
+ },
+ "lay_cost": {
+  "value": 5,
+  "min": 1,
+  "max": 15,
+  "step": 1
+ },
+ "hatch_time": {
+  "value": 1.2,
+  "min": 0.2,
+  "max": 4,
+  "step": 0.1
+ },
+ "worker_speed": {
+  "value": 110,
+  "min": 50,
+  "max": 200,
+  "step": 5
+ },
+ "soldier_damage": {
+  "value": 0.4,
+  "min": 0.1,
+  "max": 3,
+  "step": 0.1
+ },
+ "soldier_bite": {
+  "value": 0.6,
+  "min": 0.15,
+  "max": 1.5,
+  "step": 0.05
+ },
+ "kamikaze_damage": {
+  "value": 4.5,
+  "min": 1,
+  "max": 20,
+  "step": 0.5
+ },
+ "kamikaze_radius": {
+  "value": 26,
+  "min": 10,
+  "max": 60,
+  "step": 2
+ },
+ "kamikaze_regrow": {
+  "value": 9,
+  "min": 1,
+  "max": 20,
+  "step": 0.5
+ },
+ "nurse_heal_every": {
+  "value": 30,
+  "min": 5,
+  "max": 90,
+  "step": 1
+ },
+ "carrier_forage": {
+  "value": 1,
+  "min": 0,
+  "max": 5,
+  "step": 1
+ },
+ "enemy_contact": {
+  "value": 1,
+  "min": 1,
+  "max": 4,
+  "step": 1
+ },
+ "termite_hp": {
+  "value": 4,
+  "min": 1,
+  "max": 20,
+  "step": 0.5
+ },
+ "termite_speed": {
+  "value": 28,
+  "min": 10,
+  "max": 80,
+  "step": 2
+ },
+ "termite_charge": {
+  "value": 150,
+  "min": 60,
+  "max": 260,
+  "step": 10
+ },
+ "nasute_hp": {
+  "value": 3,
+  "min": 1,
+  "max": 20,
+  "step": 0.5
+ },
+ "nasute_fire": {
+  "value": 2.2,
+  "min": 0.6,
+  "max": 5,
+  "step": 0.1
+ },
+ "glue_speed": {
+  "value": 70,
+  "min": 30,
+  "max": 160,
+  "step": 5
+ },
+ "beetle_hp": {
+  "value": 12,
+  "min": 2,
+  "max": 40,
+  "step": 1
+ },
+ "beetle_armor": {
+  "value": 0.4,
+  "min": 0.1,
+  "max": 1,
+  "step": 0.05
+ },
+ "beetle_slam": {
+  "value": 3.5,
+  "min": 1.5,
+  "max": 8,
+  "step": 0.25
+ },
+ "spider_hp": {
+  "value": 5,
+  "min": 1,
+  "max": 20,
+  "step": 0.5
+ },
+ "spider_hop": {
+  "value": 110,
+  "min": 40,
+  "max": 200,
+  "step": 5
+ },
+ "web_slow": {
+  "value": 0.55,
+  "min": 0.2,
+  "max": 1,
+  "step": 0.05
+ },
+ "web_life": {
+  "value": 6,
+  "min": 1,
+  "max": 15,
+  "step": 0.5
+ },
+ "floor2_speed": {
+  "value": 1.2,
+  "min": 1,
+  "max": 1.6,
+  "step": 0.05
+ },
+ "floor2_hp": {
+  "value": 1.25,
+  "min": 1,
+  "max": 2,
+  "step": 0.05
+ },
+ "centipede_hp": {
+  "value": 140,
+  "min": 30,
+  "max": 400,
+  "step": 10
+ },
+ "termite_queen_hp": {
+  "value": 320,
+  "min": 60,
+  "max": 800,
+  "step": 10
+ },
+ "rooms_floor1": {
+  "value": 10,
+  "min": 6,
+  "max": 16,
+  "step": 1
+ },
+ "rooms_floor2": {
+  "value": 12,
+  "min": 6,
+  "max": 18,
+  "step": 1
+ },
+ "budget_start": {
+  "value": 4,
+  "min": 2,
+  "max": 10,
+  "step": 0.5
+ },
+ "budget_per_room": {
+  "value": 1.6,
+  "min": 0,
+  "max": 4,
+  "step": 0.1
+ },
+ "budget_floor2": {
+  "value": 7,
+  "min": 2,
+  "max": 16,
+  "step": 0.5
+ },
+ "budget_max1": {
+  "value": 9,
+  "min": 4,
+  "max": 20,
+  "step": 1
+ },
+ "budget_max2": {
+  "value": 15,
+  "min": 4,
+  "max": 24,
+  "step": 1
+ },
+ "food_drop": {
+  "value": 0.25,
+  "min": 0,
+  "max": 1,
+  "step": 0.05
+ },
+ "egg_drop": {
+  "value": 0.18,
+  "min": 0,
+  "max": 1,
+  "step": 0.02
+ },
+ "heart_drop": {
+  "value": 0.15,
+  "min": 0,
+  "max": 1,
+  "step": 0.05
+ },
+ "price_item": {
+  "value": 15,
+  "min": 1,
+  "max": 40,
+  "step": 1
+ },
+ "price_egg": {
+  "value": 5,
+  "min": 1,
+  "max": 20,
+  "step": 1
+ },
+ "price_heart": {
+  "value": 4,
+  "min": 1,
+  "max": 20,
+  "step": 1
+ },
+ "secret_wall_hp": {
+  "value": 8,
+  "min": 1,
+  "max": 30,
+  "step": 1
+ }
+}

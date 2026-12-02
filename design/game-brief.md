@@ -23,6 +23,7 @@ After play: « 1 propose moi plein d'ajout et je te dis. autant de truc que tu v
 After play: « allez go arrete toi a 21h40 »
 After play: « continue 5 minutes »
 After play: « allez juste continue mtn tout le reste »
+After play: « Oui, passons à Godot »
 
 **Pitch:** Tu es la dernière reine d'une colonie détruite : tu descends les galeries salle par salle, tu craches de l'acide, et chaque objet trouvé fait grossir et évoluer l'essaim qui fonce sur ce que tu désignes.
 
@@ -76,6 +77,8 @@ Le premier vrai combat arrive vers la 2e ou 3e salle : des termites qui chargent
 - [x] 4 nouveaux ennemis : guêpe, moucherons, ver, cloporte roulant
 - [x] 3e étage « nid de guêpes » avec la reine guêpe en boss final ; 2 boss possibles aux étages 1 et 2 (scolopendre ou scarabée rhinocéros, reine des termites ou mante)
 - [x] Salle maudite (coûte un coeur, objet rare), pics et miel collant, clés et coffres, musique chiptune
+- [x] Version Godot 4.7 (src/) : tout le jeu porté, commandes tactiles (joystick à gauche, maintenir à droite pour viser, boutons dash/objet/oeuf), sauvegarde des déblocages sur l'appareil
+- [ ] Sauvegarde iCloud entre les appareils, export Mac et iPhone/iPad
 
 ## Your systems
 - objets · in the slice

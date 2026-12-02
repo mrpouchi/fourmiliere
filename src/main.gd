@@ -1,0 +1,1147 @@
+extends Node2D
+## Fourmilière's screens: title, ant select, play, pause, game over, victory, figures.
+## Runs the fixed-step loop, turns keyboard, mouse and touch into Game.input, and draws
+## everything in 384 x 216 pixel art. Design: design/game-brief.md.
+
+const STEP := 1.0 / 60.0
+const W := 384.0
+const H := 216.0
+const OX := 56.0  ## inside of the room on screen (walls start at 40, 40)
+const OY := 56.0
+const SAVE_PATH := "user://fourmiliere_save.json"
+const CONTROLS := ["ZQSD / WASD : bouger", "Maintiens le clic : viser", "Espace : dash", "F ou clic droit : objet actif", "E : pondre (la Reine)", "P : pause    M : muet"]
+const PUFFCOL := {
+	"acid": ["#eaffb0", "#b8ff3c", "#5fb82a"], "kill": ["#f2e6cc", "#c0a880", "#7a6448"], "boom": ["#fff0a0", "#ff9a2a", "#c0401a"],
+	"hurt": ["#ffc0b0", "#ff5a4a", "#a02020"], "heal": ["#eaffe0", "#9be08a", "#4a8a4a"], "hatch": ["#ffffff", "#efe8d4", "#b8ad92"],
+	"dust": ["#a89480", "#7a6a5a", "#4a3e34"], "rubble": ["#6a5d72", "#463c4e", "#2a2230"], "gold": ["#fff4c0", "#ffd66b", "#c08a2a"],
+}
+const CRACK := [[0, 0], [1, 1], [1, 2], [2, 3], [3, 3], [-1, 1], [-2, 1], [-3, 2], [-4, 2], [0, -1], [1, -2], [2, -2], [3, -3], [-1, -2], [-1, -3], [-2, -4], [2, 0], [3, 1], [4, 1], [-2, 4], [-1, 3]]
+
+var game: Game
+var scene := "title"
+var t := 0.0
+var acc := 0.0
+var sel := 0
+var last_char := "cracheuse"
+var run_index := 0
+var unlocked := {}
+var pressed := {}
+var muted := false
+var sound: Sound
+var world: Node2D
+var light_rect: ColorRect
+var light_mat: ShaderMaterial
+var fx_world: Node2D
+var hud: Node2D
+var frame_tex: ImageTexture
+var floor_base := {}
+var title_room: Game.Room
+var shx := 0
+var shy := 0
+var touch := {"on": false, "move_id": -1, "move_origin": Vector2.ZERO, "move_pos": Vector2.ZERO, "aim_id": -1, "aim_pos": Vector2.ZERO}
+var _lights := PackedColorArray()
+var _teal := PackedFloat32Array()
+## Dev flags (command line, after --): --scene=, --char=, --demo, --shot=<png> and --frames=<n>.
+var _shot_path := ""
+var _shot_frames := 0
+var _frames := 0
+var _demo := false
+var _boss := ""
+
+
+func _ready() -> void:
+	Cfg.load_config()
+	_load_unlocks()
+	RenderingServer.set_default_clear_color(Color("#07050a"))
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	sound = Sound.new()
+	add_child(sound)
+	var clip = _clip(self)
+	world = Node2D.new()
+	world.position = Vector2(-40, -40)
+	clip.add_child(world)
+	world.draw.connect(func(): _draw_world_layer(world))
+	var light_layer = CanvasLayer.new()
+	light_layer.layer = 1
+	add_child(light_layer)
+	light_rect = ColorRect.new()
+	light_rect.position = Vector2(40, 40)
+	light_rect.size = Vector2(304, 176)
+	light_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	light_mat = ShaderMaterial.new()
+	light_mat.shader = load("res://src/shaders/canvas_fx_room_light.gdshader")
+	light_rect.material = light_mat
+	light_layer.add_child(light_rect)
+	var fx_layer = CanvasLayer.new()
+	fx_layer.layer = 2
+	add_child(fx_layer)
+	var fx_clip = _clip(fx_layer)
+	fx_world = Node2D.new()
+	fx_world.position = Vector2(-40, -40)
+	fx_world.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	fx_clip.add_child(fx_world)
+	fx_world.draw.connect(func(): _draw_fx_world(fx_world))
+	hud = Node2D.new()
+	hud.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	hud.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+	fx_layer.add_child(hud)
+	hud.draw.connect(func(): _draw_hud_layer(hud))
+	_lights.resize(32)
+	_teal.resize(32)
+	frame_tex = _frame_texture()
+	title_room = Game.Room.new()
+	title_room.id = 777
+	title_room.type = "start"
+	title_room.grid = Content.SPECIAL.start
+	title_room.doors = {"w": _fake_room(), "e": _fake_room()}
+	for ty in 9:
+		for tx in 17:
+			if title_room.grid[ty][tx] == "M":
+				title_room.mush.append(Vector2(tx * 16 + 8, ty * 16 + 8))
+	var args = OS.get_cmdline_user_args()
+	for a in args:
+		if a.begins_with("--scene="):
+			scene = a.substr(8)
+		elif a.begins_with("--char="):
+			last_char = a.substr(7)
+		elif a.begins_with("--shot="):
+			_shot_path = a.substr(7)
+		elif a.begins_with("--frames="):
+			_shot_frames = int(a.substr(9))
+		elif a == "--demo":
+			_demo = true
+		elif a.begins_with("--boss="):
+			_demo = true
+			_boss = a.substr(7)
+	if scene == "play" or _demo:
+		_new_run(last_char)
+	if _demo and _boss != "":
+		for id in ["split", "orbit", "firefly", "spitter", "bomb", "wings", "carapace", "homing"]:
+			game.grant_item(id)
+		game.banners.clear()
+		for r in game.rooms:
+			if r.type == "boss":
+				r.boss_kind = _boss
+				game.floor_n = 3 if _boss == "wqueen" else (2 if _boss in ["tqueen", "mantis"] else 1)
+				game.enter_room(r, "s")
+				game.banners.clear()
+				game.queen.hp = 99
+	elif _demo:
+		for r in game.rooms:
+			if r.type == "normal" and r.depth >= 2:
+				game.enter_room(r, r.doors.keys()[0])
+				break
+
+
+func _clip(parent: Node) -> Control:
+	var c = Control.new()
+	c.position = Vector2(40, 40)
+	c.size = Vector2(304, 176)
+	c.clip_contents = true
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	parent.add_child(c)
+	return c
+
+
+func _fake_room() -> Game.Room:
+	var r = Game.Room.new()
+	r.type = "normal"
+	return r
+
+
+# ---- Save: unlocks kept between runs -----------------------------------------------------
+func _load_unlocks() -> void:
+	for id in Content.ITEMS:
+		if not id in Content.LOCKED:
+			unlocked[id] = true
+	if FileAccess.file_exists(SAVE_PATH):
+		var data = JSON.parse_string(FileAccess.get_file_as_string(SAVE_PATH))
+		if typeof(data) == TYPE_DICTIONARY:
+			for id in data.get("unlocked", []):
+				if Content.ITEMS.has(id):
+					unlocked[id] = true
+
+
+func _save_unlocks() -> void:
+	var f = FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	if f == null:
+		return
+	var extra = []
+	for id in unlocked:
+		if id in Content.LOCKED:
+			extra.append(id)
+	f.store_string(JSON.stringify({"unlocked": extra}))
+
+
+func _new_run(char_name: String) -> void:
+	last_char = char_name
+	run_index += 1
+	game = Game.new(char_name, int(Cfg.v("seed")) + run_index * 7919, unlocked, _save_unlocks)
+	game.sfx.connect(sound.play)
+	game.event.connect(_on_event)
+	scene = "play"
+
+
+func _on_event(name: String) -> void:
+	if name == "over":
+		scene = "over"
+	elif name == "win":
+		scene = "results"
+
+
+# ---- Input ------------------------------------------------------------------------------
+func _unhandled_input(ev: InputEvent) -> void:
+	if ev is InputEventKey and ev.pressed and not ev.echo:
+		pressed[ev.physical_keycode] = true
+	elif ev is InputEventMouseButton and ev.pressed:
+		if ev.button_index == MOUSE_BUTTON_RIGHT:
+			pressed["mouse2"] = true
+		elif ev.button_index == MOUSE_BUTTON_LEFT:
+			pressed["click"] = true
+	elif ev is InputEventScreenTouch:
+		_touch_event(ev)
+	elif ev is InputEventScreenDrag:
+		var p = _to_view(ev.position)
+		if ev.index == touch.move_id:
+			touch.move_pos = p
+		elif ev.index == touch.aim_id:
+			touch.aim_pos = p
+
+
+func _to_view(p: Vector2) -> Vector2:
+	return get_viewport().get_canvas_transform().affine_inverse() * p
+
+
+func _touch_event(ev: InputEventScreenTouch) -> void:
+	touch.on = true
+	var p = _to_view(ev.position)
+	if ev.pressed:
+		pressed["click"] = true
+		if scene != "play":
+			return
+		for b in _touch_buttons():
+			if p.distance_to(b[1]) < 14:
+				pressed[b[0]] = true
+				return
+		if p.x < W * 0.4 and touch.move_id < 0:
+			touch.move_id = ev.index
+			touch.move_origin = p
+			touch.move_pos = p
+		elif touch.aim_id < 0:
+			touch.aim_id = ev.index
+			touch.aim_pos = p
+	else:
+		if ev.index == touch.move_id:
+			touch.move_id = -1
+		if ev.index == touch.aim_id:
+			touch.aim_id = -1
+
+
+func _touch_buttons() -> Array:
+	var out = [["tdash", Vector2(362, 196)], ["tactive", Vector2(362, 168)]]
+	if game != null and game.C().get("swarm", false):
+		out.append(["tlay", Vector2(334, 196)])
+	return out
+
+
+func _hit(code) -> bool:
+	return pressed.has(code)
+
+
+func _fill_input() -> void:
+	var mx = 0.0
+	var my = 0.0
+	if Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT):
+		mx += 1
+	if Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT):
+		mx -= 1
+	if Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN):
+		my += 1
+	if Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP):
+		my -= 1
+	if touch.move_id >= 0:
+		var v: Vector2 = (touch.move_pos - touch.move_origin) / 18.0
+		if v.length() > 1.0:
+			v = v.normalized()
+		if v.length() > 0.15:
+			mx = v.x
+			my = v.y
+	var aiming: bool = Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or touch.aim_id >= 0
+	var mp: Vector2 = touch.aim_pos if touch.aim_id >= 0 else get_global_mouse_position()
+	game.input.mx = mx
+	game.input.my = my
+	game.input.aim = aiming
+	game.input.ax = mp.x - OX
+	game.input.ay = mp.y - OY
+	game.input.clicked = _hit("click")
+	game.input.dash = _hit(KEY_SPACE) or _hit("tdash")
+	game.input.lay = _hit(KEY_E) or _hit("tlay")
+	game.input.active = _hit(KEY_F) or _hit("mouse2") or _hit("tactive")
+	if _demo and not game.enemies.is_empty():
+		var e = game.enemies[0]
+		game.input.aim = true
+		game.input.ax = e.x
+		game.input.ay = e.y
+		game.input.mx = sin(t)
+		game.input.my = cos(t * 0.7)
+
+
+# ---- Loop --------------------------------------------------------------------------------
+func _process(delta: float) -> void:
+	acc += minf(delta, 0.25)
+	while acc >= STEP:
+		_step()
+		acc -= STEP
+	_music()
+	_update_lights()
+	_frames += 1
+	if _shot_path != "" and _frames == _shot_frames:
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png(_shot_path)
+		get_tree().quit()
+	queue_redraw()
+	world.queue_redraw()
+	fx_world.queue_redraw()
+	hud.queue_redraw()
+
+
+func _step() -> void:
+	t += STEP
+	if _hit(KEY_M):
+		muted = not muted
+		AudioServer.set_bus_mute(0, muted)
+	match scene:
+		"title":
+			if _hit(KEY_ENTER) or _hit(KEY_SPACE) or _hit("click"):
+				scene = "select"
+		"select":
+			var n = Content.CHAR_IDS.size()
+			if _hit(KEY_A) or _hit(KEY_LEFT):
+				sel = (sel + n - 1) % n
+			if _hit(KEY_D) or _hit(KEY_RIGHT):
+				sel = (sel + 1) % n
+			var mp = _pointer()
+			if _hit("click") and mp.y > 48 and mp.y < 194:
+				var i = floori((mp.x - 12) / 124.0)
+				if i == 1:
+					_new_run(Content.CHAR_IDS[sel])
+				elif i == 0 or i == 2:
+					sel = (sel + i - 1 + n) % n
+			if _hit(KEY_ENTER) or _hit(KEY_SPACE):
+				_new_run(Content.CHAR_IDS[sel])
+		"play":
+			if _hit(KEY_P) or _hit(KEY_ESCAPE):
+				scene = "pause"
+			else:
+				_fill_input()
+				game.step(STEP)
+		"pause":
+			if _hit(KEY_P) or _hit(KEY_ESCAPE) or _hit("click"):
+				scene = "play"
+		"over", "results":
+			if _hit(KEY_R) or _hit("click"):
+				_new_run(last_char)
+			elif _hit(KEY_ENTER):
+				scene = "select"
+	pressed.clear()
+
+
+func _pointer() -> Vector2:
+	return touch.aim_pos if touch.on else get_global_mouse_position()
+
+
+func _music() -> void:
+	if scene in ["play", "pause"] and game != null and not game.won:
+		sound.music("boss" if game.boss != null else ("fight" if not game.enemies.is_empty() else "calm"))
+	else:
+		sound.music("calm")
+
+
+var _nl := 0
+
+
+func _add_light(x: float, y: float, r: float, i: float, teal: bool) -> void:
+	if _nl < 32:
+		_lights[_nl] = Color(x + OX, y + OY, r, i)
+		_teal[_nl] = 1.0 if teal else 0.0
+		_nl += 1
+
+
+func _update_lights() -> void:
+	_nl = 0
+	var on = scene in ["title", "play", "pause", "over", "results"]
+	light_rect.visible = on
+	if not on:
+		return
+	if scene == "title":
+		for m in title_room.mush:
+			_add_light(m.x, m.y, 50, 0.6, true)
+		_add_light(_procession_lead(), 72, 70, 0.65, false)
+	elif game.trans == null:
+		var g = game
+		for l in g.room_lights:
+			_add_light(l.x + shx, l.y + shy, 50, 0.6 * (0.9 + 0.1 * sin(g.t * 2.7 + l.x)), true)
+		_add_light(g.queen.x + shx, g.queen.y + shy, Cfg.v("queen_light"), 0.62, false)
+		for p in g.room.pedestals:
+			_add_light(p.x + shx, p.y + shy, 30, 0.4, true)
+		for f in g.familiars:
+			if f.kind == "firefly":
+				_add_light(f.x + shx, f.y + shy, 50, 0.5, false)
+		for f in g.flashes:
+			_add_light(f.x + shx, f.y + shy, f.r, 0.9 * (1.0 - f.t / f.max), false)
+	light_mat.set_shader_parameter("lights", _lights)
+	light_mat.set_shader_parameter("teal", _teal)
+	light_mat.set_shader_parameter("count", _nl)
+	light_mat.set_shader_parameter("ambient", Cfg.v("ambient_light"))
+
+
+# ---- Room pictures ------------------------------------------------------------------------
+func _rock_color(x: int, y: int, salt: int, pal: Array) -> String:
+	var cs = 9.0
+	var cx = floori(x / cs)
+	var cy = floori(y / cs)
+	var d1 = 1e9
+	var d2 = 1e9
+	var fx = 0.0
+	var fy = 0.0
+	var fid = 0.0
+	for j in range(-1, 2):
+		for i in range(-1, 2):
+			var gx = cx + i
+			var gy = cy + j
+			var px = (gx + 0.15 + Art.hash01(gx, gy, salt) * 0.7) * cs
+			var py = (gy + 0.15 + Art.hash01(gx, gy, salt + 1) * 0.7) * cs
+			var d = (x - px) * (x - px) + (y - py) * (y - py)
+			if d < d1:
+				d2 = d1
+				d1 = d
+				fx = px
+				fy = py
+				fid = Art.hash01(gx, gy, salt + 2)
+			elif d < d2:
+				d2 = d
+	if sqrt(d2) - sqrt(d1) < 1.1:
+		return pal[0]
+	var s = (x - fx) + (y - fy)
+	var base = 2 if fid < 0.5 else 3
+	return pal[base + 2] if s < -3.5 else (pal[1] if s > 3.5 else pal[base])
+
+
+func _soil_color(x: int, y: int, salt: int, pal: Array) -> String:
+	var n = Art.hash01(x >> 2, y >> 2, salt) * 0.55 + Art.hash01(x >> 3, y >> 3, salt + 9) * 0.25 + Art.hash01(x, y, salt + 3) * 0.2
+	return pal[0] if n < 0.28 else (pal[1] if n < 0.48 else (pal[2] if n < 0.7 else (pal[3] if n < 0.88 else pal[4])))
+
+
+func _floor_base(f: int) -> Image:
+	if floor_base.has(f):
+		return floor_base[f]
+	var img = Image.create_empty(304, 176, false, Image.FORMAT_RGBA8)
+	var soil: Array = Art.SOIL[f]
+	var wall: Array = Art.WALL[f]
+	var salt = f * 131 + 7
+	var cache = {}
+	for y in 176:
+		for x in 304:
+			var ix = x - 16
+			var iy = y - 16
+			var col: String
+			if ix >= 0 and iy >= 0 and ix < 272 and iy < 144:
+				col = _soil_color(ix, iy, salt, soil)
+				var lx = ix & 7
+				var ly = iy & 7
+				if Art.hash01(ix >> 3, iy >> 3, salt + 5) < 0.05 and lx > 2 and lx < 5 and ly > 2 and ly < 5:
+					col = soil[0] if ly == 4 else "#8a7460"
+				if f == 2 and Art.hash01(ix >> 4, iy >> 4, salt + 11) < 0.12:
+					var pr = 3 + Art.hash01(ix >> 4, iy >> 4, salt + 12) * 4
+					var pdx = (ix & 15) - 8.0
+					var pdy = ((iy & 15) - 8.0) * 1.6
+					var pd = sqrt(pdx * pdx + pdy * pdy)
+					if pd < pr - 1 or (pd < pr + 0.5 and (ix + iy) % 2 == 1):
+						col = ("#8aa8c8" if Art.hash01(ix, iy, salt + 1) < 0.12 else "#3a5068") if pd < pr - 2 else ("#3a5068" if pd < pr - 1 else "#2c3c50")
+				if iy < 4 and (iy < 2 or (ix + iy) % 2 == 1):
+					col = soil[0]
+				if ix < 3 and (ix < 1 or (ix + iy) % 2 == 1):
+					col = soil[0]
+			else:
+				col = _rock_color(x, y, salt, wall)
+				var edge = ((iy == -1 or iy == 144) and ix >= -1 and ix <= 272) or ((ix == -1 or ix == 272) and iy >= -1 and iy <= 144)
+				var rim = (iy == -2 and ix >= -2 and ix <= 273) or (ix == -2 and iy >= -2 and iy <= 145)
+				if edge:
+					col = wall[0]
+				elif rim:
+					col = wall[4]
+				if f == 2 and Art.hash01(x, y >> 2, salt + 7) < 0.012:
+					col = "#7aa0c8"
+			if not cache.has(col):
+				cache[col] = Color(col)
+			img.set_pixel(x, y, cache[col])
+	floor_base[f] = img
+	return img
+
+
+func _door_style(r: Game.Room, d: String) -> String:
+	var n: Game.Room = r.doors[d]
+	var tt = r.type if (r.type != "normal" and r.type != "start") else n.type
+	if tt == "secret":
+		return "secret"
+	return tt if Content.FRAMECOL.has(tt) else "normal"
+
+
+func room_tex(r: Game.Room) -> ImageTexture:
+	if r.tex != null:
+		return r.tex
+	var f = maxi(1, r.floor_n)
+	var img: Image = _floor_base(f).duplicate()
+	var soil: Array = Art.SOIL[f]
+	var wall: Array = Art.WALL[f]
+	for dn in r.doors:
+		var p: Array = Game.DOORS[dn]
+		var st = _door_style(r, dn)
+		var horiz = dn == "n" or dn == "s"
+		var x0 = int(p[0]) + 16 - 8
+		var y0 = int(p[1]) + 16 - 8
+		for yy in 16:
+			for xx in 16:
+				var depth: int = yy if dn == "n" else (15 - yy if dn == "s" else (xx if dn == "w" else 15 - xx))
+				var col = Color(soil[0]) if (depth > 12 and (xx + yy) % 2 == 1) else (Color("#140c0e") if depth > 9 else Color("#080506"))
+				img.set_pixel(x0 + xx, y0 + yy, col)
+		if st == "secret":
+			for k in 16:
+				for side in [-1, 16]:
+					if Art.hash01(k, side, r.id + 21) < 0.6:
+						var xx = x0 + side if horiz else x0 + k
+						var yy = y0 + k if horiz else y0 + side
+						if xx >= 0 and yy >= 0 and xx < 304 and yy < 176:
+							img.set_pixel(xx, yy, Color(wall[1]))
+			continue
+		var fc: Array = Content.FRAMECOL[st]
+		for k in range(-1, 17):
+			for tt in 3:
+				var col = Color(fc[tt])
+				var kk = clampi(k, 0, 15)
+				if horiz:
+					img.set_pixel(x0 - 3 + tt, y0 + kk, col)
+					img.set_pixel(x0 + 18 - tt, y0 + kk, col)
+				else:
+					img.set_pixel(x0 + kk, y0 - 3 + tt, col)
+					img.set_pixel(x0 + kk, y0 + 18 - tt, col)
+		if st == "boss" or st == "curse":
+			for k in range(2, 15, 4):
+				if horiz:
+					img.set_pixel(x0, y0 + k, Color("#f4ecd8"))
+					img.set_pixel(x0 + 15, y0 + k, Color("#f4ecd8"))
+				else:
+					img.set_pixel(x0 + k, y0, Color("#f4ecd8"))
+					img.set_pixel(x0 + k, y0 + 15, Color("#f4ecd8"))
+	for ty in 9:
+		for tx in 17:
+			var ch: String = r.grid[ty][tx]
+			var x = 16 + tx * 16 + 8
+			var y = 16 + ty * 16 + 8
+			if ch == "R":
+				var v = Art.hash01(tx, ty, r.id) < 0.5
+				var name = ("rock3a" if v else "rock3b") if f == 3 else (("rock2a" if v else "rock2b") if f == 2 else ("rock0" if v else "rock1"))
+				img.blend_rect(Art.fig_img(name), Rect2i(0, 0, 18, 18), Vector2i(x - 9, y - 9))
+			elif ch == "M":
+				img.blend_rect(Art.fig_img("mush"), Rect2i(0, 0, 16, 16), Vector2i(x - 8, y - 9))
+	r.tex = ImageTexture.create_from_image(img)
+	return r.tex
+
+
+func _frame_texture() -> ImageTexture:
+	var img = Image.create_empty(384, 216, false, Image.FORMAT_RGBA8)
+	var cache = {}
+	for y in 216:
+		for x in 384:
+			var col: String
+			if y < 40:
+				col = "#2c2028" if y == 39 else ("#060407" if y == 38 else ("#100a0e" if ((x + y) % 2 == 1 and y > 35) else "#0e090c"))
+			elif x >= 40 and x < 344 and y >= 40:
+				col = "#000000"
+			else:
+				col = _rock_color(x, y, 4242, Art.FRAMEP)
+			if not cache.has(col):
+				cache[col] = Color(col)
+			img.set_pixel(x, y, cache[col])
+	return ImageTexture.create_from_image(img)
+
+
+# ---- Drawing -----------------------------------------------------------------------------
+func _draw() -> void:
+	draw_texture(frame_tex, Vector2.ZERO)
+
+
+func _draw_clipped(ci: CanvasItem, tex: Texture2D, pos: Vector2) -> void:
+	ci.draw_texture(tex, pos.round())
+
+
+func _draw_world_layer(ci: CanvasItem) -> void:
+	match scene:
+		"title":
+			ci.draw_texture(room_tex(title_room), Vector2(40, 40))
+			_draw_procession(ci, t)
+		"play", "pause", "over", "results":
+			var g = game
+			shx = roundi((randf() - 0.5) * 3) if g.shake > 0 else 0
+			shy = roundi((randf() - 0.5) * 3) if g.shake > 0 else 0
+			if g.trans != null:
+				var tr = g.trans
+				var p: float = 2 * tr.t * tr.t if tr.t < 0.5 else 1 - 2 * (1 - tr.t) * (1 - tr.t)
+				var v: Vector2i = Game.DIRV[tr.d]
+				var dx = -v.x * 304 * p
+				var dy = -v.y * 176 * p
+				ci.draw_texture(room_tex(tr.from), Vector2(40 + dx, 40 + dy).round())
+				ci.draw_texture(room_tex(tr.to), Vector2(40 + dx + v.x * 304, 40 + dy + v.y * 176).round())
+			else:
+				_draw_world(ci, g)
+
+
+func _draw_world(ci: CanvasItem, g: Game) -> void:
+	var r: Game.Room = g.room
+	var X = OX + shx
+	var Y = OY + shy
+	var q: Game.Queen = g.queen
+	ci.draw_texture(room_tex(r), Vector2(40 + shx, 40 + shy))
+	for d in r.doors:
+		if not g.door_open(r, d):
+			Art.blit(ci, Art.fig("plug"), X + Game.DOORS[d][0], Y + Game.DOORS[d][1])
+	var w = g.wall
+	if w != null and not w.done:
+		var cx = roundi(X + w.x + (1 if w.hit_t > 0 else 0))
+		var cy = roundi(Y + w.y)
+		var broken = 1.0 - w.hp / Cfg.v("secret_wall_hp")
+		for c in CRACK:
+			ci.draw_rect(Rect2(cx + c[0], cy + c[1], 1, 1), Color("#07050a"))
+			if broken > 0.3:
+				ci.draw_rect(Rect2(cx + c[0] * 2, cy + c[1] * 2, 1, 1), Color("#07050a"))
+	if r.trapdoor:
+		Art.blit(ci, Art.fig("trap"), X + 136, Y + 96)
+	for tr in r.traps:
+		var x = roundi(X + tr.x)
+		var y = roundi(Y + tr.y)
+		if tr.kind == "spike":
+			for o in [[-4, -4], [3, -4], [-4, 3], [3, 3], [0, 0]]:
+				ci.draw_rect(Rect2(x + o[0] - 1, y + o[1] - 1, 4, 4), Art.OUT)
+				ci.draw_rect(Rect2(x + o[0], y + o[1], 2, 2), Color("#8a8090"))
+				ci.draw_rect(Rect2(x + o[0], y + o[1], 1, 1), Color("#e8e0f0"))
+		else:
+			for yy in range(-4, 5):
+				for xx in range(-7, 8):
+					if xx * xx / 49.0 + yy * yy / 16.0 <= 1.0 and (xx + yy) % 2 != 0:
+						ci.draw_rect(Rect2(x + xx, y + yy, 1, 1), Color("#ffe08a") if (xx + yy * 2) % 5 == 0 else Color("#c8842a"))
+	for c in r.chests:
+		var x = roundi(X + c.x) - 6
+		var y = roundi(Y + c.y) - 4
+		ci.draw_rect(Rect2(x - 1, y - 1, 14, 10), Art.OUT)
+		ci.draw_rect(Rect2(x, y, 12, 8), Color("#8c4a2c"))
+		ci.draw_rect(Rect2(x, y, 12, 1), Color("#c8784a"))
+		ci.draw_rect(Rect2(x, y + 2, 12, 3 if c.open else 1), Color("#140a08") if c.open else Color("#55291a"))
+		if not c.open:
+			ci.draw_rect(Rect2(x + 5, y + 3, 2, 3), Color("#e3a33a"))
+	for wb in g.webs:
+		Art.blit(ci, Art.web(), X + wb.x, Y + wb.y)
+	for k in g.silk:
+		Art.blit(ci, Art.web(), X + k.x, Y + k.y)
+		ci.draw_rect(Rect2(roundi(X + k.x) - 1, roundi(Y + k.y) - 1, 2, 2), Art.COL.gold)
+	for p in r.pedestals:
+		Art.blit(ci, Art.fig("pedestal"), X + p.x, Y + p.y + 2)
+	if r.merchant != null:
+		Art.blit(ci, Art.fig("merchant", 2, int(g.t * 1.5) % 2), X + r.merchant.x, Y + r.merchant.y)
+	for p in r.pickups:
+		var z = roundi(sin(p.t / 0.45 * PI) * 5) if p.t < 0.45 else 0
+		Art.blit(ci, Art.shadow(3), X + p.x, Y + p.y + 3)
+		var tex: Texture2D = Art.heart(2) if p.kind == "heart" else Art.fig("keyp" if p.kind == "key" else p.kind)
+		Art.blit(ci, tex, X + p.x, Y + p.y - z)
+	for h in g.hatching:
+		var wob = 1 if (int(h.t * 12) % 2 == 1 and h.t > Cfg.v("hatch_time") * 0.6) else 0
+		Art.blit(ci, Art.fig("egg", 2, 0, h.t > Cfg.v("hatch_time") - 0.15), X + h.x + wob, Y + h.y)
+	var list = []
+	for e in g.enemies:
+		list.append([e.y - (30 if e.kind == "tqueen" else 0), "e", e])
+	for wk in g.workers:
+		list.append([wk.y, "w", wk])
+	for f in g.familiars:
+		list.append([f.y, "f", f])
+	list.append([q.y, "q", q])
+	list.sort_custom(func(a, b): return a[0] < b[0])
+	for it in list:
+		match it[1]:
+			"e":
+				_draw_enemy(ci, g, it[2], X, Y)
+			"w":
+				var wk: Game.Worker = it[2]
+				if wk.regrow > 0:
+					Art.blit(ci, Art.fig("larva", Art.dir8(q.dir)), X + wk.x, Y + wk.y)
+				else:
+					Art.blit(ci, Art.shadow(5), X + wk.x, Y + wk.y + 4)
+					var fl = wk.bite > 0 or (wk.inv > 0 and int(g.t * 14) % 2 == 0)
+					Art.blit(ci, Art.fig(wk.kind, Art.dir8(wk.dir), int(wk.walk) % 2, fl), X + wk.x, Y + wk.y)
+			"f":
+				var f: Dictionary = it[2]
+				Art.blit(ci, Art.fig(f.kind, Art.dir8(q.dir), int(g.t * 10) % 2), X + f.x, Y + f.y)
+			"q":
+				if q.inv > 0 and int(g.t * 12) % 2 == 1 and g.dying <= 0:
+					continue
+				Art.blit(ci, Art.shadow(8), X + q.x, Y + q.y + 5)
+				var flash = g.dying > 0 and int(g.t * 16) % 2 == 0
+				var d = q.dir + g.t * 8 if g.dying > 0 else q.dir
+				Art.blit(ci, Art.hero(g.char_id, Art.dir8(d), int(q.walk) % 2, flash, g.mods), X + q.x, Y + q.y)
+
+
+func _draw_enemy(ci: CanvasItem, g: Game, e: Game.Enemy, X: float, Y: float) -> void:
+	var blink = (e.shake or e.aim) and int(g.t * 14) % 2 == 0
+	if e.spawn_t > 0 and int(g.t * 20) % 2 == 1:
+		return
+	var jx = (1 if int(g.t * 30) % 2 == 1 else -1) if e.shake else 0
+	var fl = e.flash > 0 or blink
+	var fr = int(e.walk) % 2
+	if e.kind == "worm" and e.under:
+		Art.blit(ci, Art.fig("mound"), X + e.x, Y + e.y)
+		return
+	if e.kind == "centi":
+		for i in range(e.segs.size() - 1, -1, -1):
+			var s: Dictionary = e.segs[i]
+			Art.blit(ci, Art.shadow(5), X + s.x, Y + s.y + 4)
+			Art.blit(ci, Art.fig("centiSeg", Art.dir8(s.dir), (fr + i) % 2, fl), X + s.x, Y + s.y)
+		Art.blit(ci, Art.shadow(6), X + e.x, Y + e.y + 4)
+		Art.blit(ci, Art.fig("centiHead", Art.dir8(e.dir), fr, fl or (e.st == "wind" and int(g.t * 14) % 2 == 0)), X + e.x, Y + e.y)
+		return
+	if e.kind == "tqueen":
+		Art.blit(ci, Art.shadow(20), X + e.x, Y + e.y + 14)
+		Art.blit(ci, Art.fig("tqueen", 2, int(e.walk) % 2, fl), X + e.x, Y + e.y)
+		return
+	Art.blit(ci, Art.shadow(int(e.r) + 1), X + e.x, Y + e.y + e.r - 1)
+	if e.champ:
+		for k in 6:
+			var a = g.t * 2 + k * PI / 3
+			ci.draw_rect(Rect2(roundi(X + e.x + cos(a) * (e.r + 5)), roundi(Y + e.y + sin(a) * (e.r + 5)), 2, 2), Color("#ff4a3a"))
+	Art.blit(ci, Art.fig(e.kind, Art.dir8(e.dir), fr, fl), X + e.x + jx, Y + e.y)
+
+
+func _draw_fx_world(ci: CanvasItem) -> void:
+	if scene in ["play", "pause", "over", "results"] and game != null and game.trans == null:
+		_draw_emissive(ci, game)
+
+
+func _draw_emissive(ci: CanvasItem, g: Game) -> void:
+	var X = OX + shx
+	var Y = OY + shy
+	var m: Dictionary = g.mods
+	var r: Game.Room = g.room
+	for p in g.puddles:
+		var rr = roundi(p.r * minf(1.0, p.life * 2))
+		for yy in range(-rr, rr + 1):
+			for xx in range(-rr, rr + 1):
+				if rr > 0 and (xx * xx) / float(rr * rr) + (yy * yy * 4) / float(rr * rr) <= 1.0 and (xx + yy) % 2 != 0:
+					ci.draw_rect(Rect2(roundi(X + p.x + xx), roundi(Y + p.y + yy), 1, 1), Color("#eaffb0") if (xx + yy * 3) % 5 == 0 else Color("#6fd12a"))
+	for l in g.room_lights:
+		if sin(g.t * 3 + l.x * 0.7) > 0.6:
+			ci.draw_rect(Rect2(roundi(X + l.x - 1 + sin(g.t + l.y) * 2), roundi(Y + l.y - 6), 1, 1), Color("#e8fff8"))
+	for s in g.shots:
+		var x = roundi(X + s.x)
+		var y = roundi(Y + s.y)
+		var fire: bool = s.kind == "fire"
+		var big: bool = m.dmg_mul > 1 or s.big
+		var purple: bool = m.corrode or m.venom
+		ci.draw_rect(Rect2(x - 2, y - 1, 5, 3), Art.OUT)
+		ci.draw_rect(Rect2(x - 1, y - 2, 3, 5), Art.OUT)
+		ci.draw_rect(Rect2(x - 1, y - 1, 3, 3), Color("#c0401a") if fire else (Color("#a04ad8") if purple else Color("#5fb82a")))
+		var light = Color("#ffb040") if fire else (Color("#e0a8ff") if purple else Color("#b8ff3c"))
+		ci.draw_rect(Rect2(x - 1, y, 3, 1), light)
+		ci.draw_rect(Rect2(x, y - 1, 1, 3), light)
+		ci.draw_rect(Rect2(x, y, 1, 1), Color("#f4ffd0"))
+		if big:
+			for o in [[-2, 0], [2, 0], [0, -2], [0, 2]]:
+				ci.draw_rect(Rect2(x + o[0], y + o[1], 1, 1), light)
+	if m.orbit and g.dying <= 0:
+		var q: Game.Queen = g.queen
+		var ox = roundi(X + q.x + cos(g.t * 3.2) * 17)
+		var oy = roundi(Y + q.y + sin(g.t * 3.2) * 17)
+		ci.draw_rect(Rect2(ox - 3, oy - 2, 7, 5), Art.OUT)
+		ci.draw_rect(Rect2(ox - 2, oy - 3, 5, 7), Art.OUT)
+		ci.draw_rect(Rect2(ox - 2, oy - 2, 5, 5), Color("#5fb82a"))
+		ci.draw_rect(Rect2(ox - 1, oy - 2, 3, 4), Color("#b8ff3c"))
+	for s in g.eshots:
+		var x = roundi(X + s.x)
+		var y = roundi(Y + s.y)
+		var venom: bool = s.kind == "venom"
+		ci.draw_rect(Rect2(x - 2, y - 3, 5, 7), Art.OUT)
+		ci.draw_rect(Rect2(x - 3, y - 2, 7, 5), Art.OUT)
+		ci.draw_rect(Rect2(x - 2, y - 2, 5, 5), Color("#8a3ab8") if venom else Color("#c8b070"))
+		ci.draw_rect(Rect2(x - 1, y - 2, 3, 4), Color("#d08aff") if venom else Color("#f4e6b0"))
+		ci.draw_rect(Rect2(x - 2, y - 1, 5, 2), Color("#d08aff") if venom else Color("#f4e6b0"))
+		ci.draw_rect(Rect2(x - 1, y - 1, 1, 1), Color.WHITE)
+	for w in g.waves:
+		var a = 0.0
+		while a < TAU:
+			ci.draw_rect(Rect2(roundi(X + w.x + cos(a) * w.r), roundi(Y + w.y + sin(a) * w.r * 0.8), 1, 1), Color("#a8c8ff"))
+			a += 0.8 / w.r
+	for p in g.puffs:
+		var k: float = p.t / p.max
+		var cols: Array = PUFFCOL.get(p.kind, PUFFCOL.dust)
+		var col = Color(cols[0] if k < 0.33 else (cols[1] if k < 0.66 else cols[2]))
+		var sz = 2 if k < 0.5 else 1
+		for pt in p.parts:
+			var rr: float = pt[1] * p.t * (1.6 if p.kind == "boom" else 1.0)
+			ci.draw_rect(Rect2(roundi(X + p.x + cos(pt[0]) * rr), roundi(Y + p.y + sin(pt[0]) * rr), sz, sz), col)
+		if p.kind == "boom":
+			var R: float = 26 * p.scale * k
+			var a = 0.0
+			while a < TAU:
+				if int(a * 10) % 2 == 1:
+					ci.draw_rect(Rect2(roundi(X + p.x + cos(a) * R), roundi(Y + p.y + sin(a) * R), 1, 1), col)
+				a += 1.0 / maxf(4.0, R)
+	if g.shield_t > 0 and int(g.t * 10) % 3 != 0:
+		var a = 0.0
+		while a < TAU:
+			ci.draw_rect(Rect2(roundi(X + g.queen.x + cos(a) * 12), roundi(Y + g.queen.y + sin(a) * 12), 1, 1), Color("#a8d8ff"))
+			a += 0.35
+	for p in r.pedestals:
+		if p.sold:
+			continue
+		var bob = roundi(sin(g.t * 3 + p.x) * 1.5)
+		var is_item: bool = p.kind == "item" or p.what == "item"
+		var ic: Texture2D = Art.icon(p.item) if is_item else (Art.fig("egg") if p.what == "egg" else (Art.fig("keyp") if p.what == "key" else Art.heart(2)))
+		Art.blit(ci, ic, X + p.x, Y + p.y - 9 + bob)
+		if p.kind == "shop":
+			var txt = str(p.price)
+			Art.blit(ci, Art.fig("food"), X + p.x - Art.tw(txt) / 2.0 - 4, Y + p.y + 11)
+			Art.text(ci, txt, X + p.x + 2, Y + p.y + 8, 1, Art.COL.ui if g.food >= p.price else Art.COL.dim, "center")
+		if is_item:
+			var ix = roundi(X + p.x)
+			var iy = roundi(Y + p.y - 9 + bob)
+			var rc = Color(Content.RARITY[Content.ITEMS[p.item].rarity][1])
+			for c in [[-9, -9], [9, -9], [-9, 9], [9, 9]]:
+				ci.draw_rect(Rect2(ix + c[0] if c[0] < 0 else ix + c[0] - 2, iy + c[1], 3, 1), rc)
+				ci.draw_rect(Rect2(ix + c[0], iy + c[1] if c[1] < 0 else iy + c[1] - 2, 1, 3), rc)
+	var tgt = g.valid_target()
+	if tgt != null:
+		var col: Color = Art.COL.teal if tgt.is_wall else (Art.COL.red if int(g.t * 4) % 2 == 1 else Art.COL.gold)
+		_reticle(ci, X + tgt.x, Y + tgt.y, tgt.r + 4 + (int(g.t * 6) % 2), col)
+	if g.click_fx != null:
+		var c = g.click_fx
+		_reticle(ci, X + c.x, Y + c.y, 2 + c.t * 14, Art.COL.gold if c.ok else Art.COL.dim)
+
+
+func _reticle(ci: CanvasItem, x: float, y: float, r: float, col: Color) -> void:
+	var ri = roundi(r)
+	var xi = roundi(x)
+	var yi = roundi(y)
+	for pass_i in 2:
+		var c: Color = Art.OUT if pass_i == 0 else col
+		var off = 1 if pass_i == 0 else 0
+		for s in [[-1, -1], [1, -1], [-1, 1], [1, 1]]:
+			var cx: int = xi + s[0] * ri + off
+			var cy: int = yi + s[1] * ri + off
+			ci.draw_rect(Rect2(cx if s[0] < 0 else cx - 2, cy, 3, 1), c)
+			ci.draw_rect(Rect2(cx, cy if s[1] < 0 else cy - 2, 1, 3), c)
+
+
+func _nearest_pedestal(g: Game):
+	var best = null
+	var bd = 48.0
+	for p in g.room.pedestals:
+		if p.sold or not (p.kind == "item" or p.what == "item"):
+			continue
+		var d = Game.hyp(g.queen.x - p.x, g.queen.y - p.y)
+		if d < bd:
+			bd = d
+			best = p
+	return best
+
+
+func _item_panel(ci: CanvasItem, g: Game, p: Dictionary) -> void:
+	var it: Dictionary = Content.ITEMS[p.item]
+	var rc = Color(Content.RARITY[it.rarity][1])
+	var lines = Art.wrap(it.desc, 26)
+	var fam = Content.family_of(p.item)
+	if fam != "":
+		var owned: Array = g.items.duplicate()
+		if g.active != null:
+			owned.append(g.active.id)
+		var n = owned.filter(func(id): return id in Content.FAMILY[fam]).size()
+		lines.append("Famille %s : %d/3" % [Content.TRANSFORM[fam][0], n])
+	if it.has("active"):
+		lines.append("Touche F ou clic droit · recharge %d salles" % it.active)
+	var shop: bool = p.kind == "shop"
+	var w = 170.0
+	var h = 30.0 + lines.size() * 9 + (10 if shop else 0)
+	var x: float = 44.0 if p.x > 136 else 340.0 - w
+	var y = 44.0
+	Art.panel(ci, x, y, w, h, rc)
+	ci.draw_texture(Art.icon(p.item), Vector2(x + 4, y + 4))
+	Art.text(ci, it.name, x + 21, y + 5, 1, rc)
+	Art.text(ci, Content.RARITY[it.rarity][0] + (" · actif" if it.has("active") else (" · compagnon" if it.has("fam") else "")), x + 21, y + 15, 1, Art.COL.dim)
+	for i in lines.size():
+		Art.text(ci, lines[i], x + 5, y + 27 + i * 9, 1, Art.COL.ui)
+	if shop:
+		Art.text(ci, "Prix : %d nourriture" % p.price, x + 5, y + 28 + lines.size() * 9, 1, Art.COL.gold if g.food >= p.price else Art.COL.dim)
+
+
+func _draw_hud_layer(ci: CanvasItem) -> void:
+	match scene:
+		"title":
+			_draw_title(ci)
+		"select":
+			_draw_select(ci)
+		"figures":
+			_draw_figures(ci)
+		"play", "pause", "over", "results":
+			var g = game
+			if g.trans == null:
+				var near = _nearest_pedestal(g)
+				if near != null and g.banners.is_empty():
+					_item_panel(ci, g, near)
+			_draw_hud(ci, g)
+			_draw_overlays(ci, g)
+			if touch.on and scene == "play":
+				_draw_touch(ci, g)
+			if scene == "pause":
+				Art.shade(ci, 0, 0, W, H, 2)
+				Art.panel(ci, 102, 60, 180, 110)
+				Art.text(ci, "Pause", W / 2, 68, 2, Art.COL.gold, "center")
+				for i in CONTROLS.size():
+					Art.text(ci, CONTROLS[i], W / 2, 92 + i * 10, 1, Art.COL.ui, "center")
+				Art.text(ci, "P : reprendre", W / 2, 158, 1, Art.COL.green, "center")
+			elif scene == "over":
+				_over_panel(ci, g, g.gained, Art.COL.red, _run_lines(g))
+			elif scene == "results":
+				_over_panel(ci, g, "Victoire !", Art.COL.gold, [["La colonie renaît. Score : %d" % g.score, Art.COL.gold]] + _run_lines(g))
+	_draw_cursor(ci)
+
+
+func _draw_hud(ci: CanvasItem, g: Game) -> void:
+	var q: Game.Queen = g.queen
+	var m: Dictionary = g.mods
+	var hearts = ceili(q.max_hp / 2.0)
+	for i in hearts:
+		@warning_ignore("integer_division")
+		ci.draw_texture(Art.heart(clampi(q.hp - i * 2, 0, 2)), Vector2(5 + (i % 8) * 9, 4 + (i / 8) * 9))
+	Art.blit(ci, Art.fig("bigfood"), 10, 22)
+	Art.text(ci, str(g.food), 17, 19)
+	var C: Dictionary = g.C()
+	if C.get("swarm", false) or not g.workers.is_empty():
+		Art.blit(ci, Art.fig("soldier", 6), 44, 22)
+		Art.text(ci, "%d/%d" % [g.workers.size(), g.worker_cap()], 52, 19)
+	var ready = q.dash_cd <= 0
+	var k = 1.0 if ready else 1.0 - q.dash_cd / (Cfg.v("dash_cooldown") * m.dash_cd_mul)
+	ci.draw_rect(Rect2(88, 20, 24, 5), Art.OUT)
+	ci.draw_rect(Rect2(89, 21, 22, 3), Color("#2a1e26"))
+	ci.draw_rect(Rect2(89, 21, roundi(22 * clampf(k, 0, 1)), 3), Art.COL.gold if ready else Color("#9c7a3a"))
+	if g.active != null:
+		var a = g.active
+		var mx: int = Content.ITEMS[a.id].active
+		var full: bool = a.charge >= mx
+		ci.draw_rect(Rect2(94, 1, 16, 16), Art.OUT)
+		ci.draw_rect(Rect2(95, 2, 14, 14), Color("#3a3010") if full else Color("#1a1216"))
+		ci.draw_texture(Art.icon(a.id), Vector2(95, 2))
+		@warning_ignore("integer_division")
+		var seg = 14 / mx
+		for j in mx:
+			ci.draw_rect(Rect2(95 + j * seg, 18, seg - 1, 2), Art.COL.gold if j < a.charge else Color("#3a2e34"))
+		if full:
+			Art.text(ci, "F", 112, 4, 1, Art.COL.gold)
+	Art.blit(ci, Art.fig("keyp"), 96, 33)
+	Art.text(ci, str(g.keys), 102, 30, 1, Art.COL.ui if g.keys > 0 else Art.COL.off)
+	if C.get("swarm", false):
+		var cost = g.lay_cost()
+		var can = g.food >= cost and g.workers.size() + g.hatching.size() < g.worker_cap()
+		Art.text(ci, "E : pondre (%d)" % cost, 5, 30, 1, Art.COL.green if can else Art.COL.off)
+	if g.rage_t > 0:
+		Art.text(ci, "Rage", 8 + mini(8, hearts) * 9, 5, 1, Art.COL.red)
+	for i in g.items.size():
+		var x = 118 + (i % 16) * 13
+		@warning_ignore("integer_division")
+		var y = 2 + (i / 16) * 13
+		ci.draw_texture(Art.icon(g.items[i]), Vector2(x, y))
+		ci.draw_rect(Rect2(x + 2, y + 13, 10, 1), Color(Content.RARITY[Content.ITEMS[g.items[i]].rarity][1]))
+	if g.items.is_empty():
+		Art.text(ci, "Objets : aucun", 118, 8, 1, Art.COL.off)
+	Art.text(ci, Content.FLOOR_NAME[g.floor_n], 118, 31, 1, Art.COL.dim)
+	var x0 = 334.0
+	var y0 = 3.0
+	ci.draw_rect(Rect2(x0 - 1, y0 - 1, 49, 36), Art.OUT)
+	ci.draw_rect(Rect2(x0, y0, 47, 34), Color("#0a0709"))
+	var cur: Game.Room = g.room
+	for r in g.rooms:
+		if r.hidden and not r.revealed:
+			continue
+		if not r.visited and not r.seen and not m.map:
+			continue
+		var rx = x0 + 21 + (r.gx - cur.gx) * 6
+		var ry = y0 + 15 + (r.gy - cur.gy) * 5
+		if rx < x0 + 1 or ry < y0 + 1 or rx > x0 + 41 or ry > y0 + 29:
+			continue
+		ci.draw_rect(Rect2(rx, ry, 5, 4), Art.COL.ui if r == cur else (Color("#7a6a5a") if r.visited else Color("#3a2e34")))
+		if Content.MAPICON.has(r.type) and r != cur:
+			ci.draw_rect(Rect2(rx + 1, ry + 1, 3, 2), Color(Content.MAPICON[r.type]))
+
+
+func _draw_overlays(ci: CanvasItem, g: Game) -> void:
+	var b = g.boss
+	if b != null and not b.dead:
+		var k = clampf(b.hp / b.max_hp, 0, 1)
+		Art.text(ci, b.name, W / 2, 201, 1, Art.COL.red, "center")
+		ci.draw_rect(Rect2(91, 209, 202, 6), Art.OUT)
+		ci.draw_rect(Rect2(92, 210, 200, 4), Color("#3a1418"))
+		ci.draw_rect(Rect2(92, 210, roundi(200 * k), 4), Color("#e03a3a"))
+		ci.draw_rect(Rect2(92, 210, roundi(200 * k), 1), Color("#ff9a9a"))
+	if not g.banners.is_empty() and g.trans == null:
+		var bn: Dictionary = g.banners[0]
+		var lines = Art.wrap(bn.sub, 52) if bn.sub != "" else []
+		var ww = float(Art.tw(bn.title, 2))
+		for l in lines:
+			ww = maxf(ww, Art.tw(l))
+		ww += 16
+		var hh = 22.0 + lines.size() * 9
+		var x = roundf(W / 2 - ww / 2)
+		var y = 48.0 + (roundf((0.15 - bn.t) * -60) if bn.t < 0.15 else 0.0)
+		Art.panel(ci, x, y, ww, hh, bn.col)
+		Art.text(ci, bn.title, W / 2, y + 5, 2, bn.col, "center")
+		for i in lines.size():
+			Art.text(ci, lines[i], W / 2, y + 22 + i * 9, 1, Art.COL.ui, "center")
+	var hint = g.hint_text() if b == null else ""
+	if hint != "" and g.trans == null:
+		var ww = Art.tw(hint) + 10
+		Art.shade(ci, roundf(W / 2 - ww / 2.0), 197, ww, 13, 3)
+		Art.text(ci, hint, W / 2, 200, 1, Art.COL.ui, "center")
+	if g.fade != null:
+		var k: float = g.fade.t / 0.6 if g.fade.t < 0.6 else (1.2 - g.fade.t) / 0.6
+		var lv = roundi(clampf(k, 0, 1) * 4)
+		if lv > 0:
+			Art.shade(ci, 40, 40, 304, 176, lv)
+
+
+func _draw_touch(ci: CanvasItem, g: Game) -> void:
+	for b in _touch_buttons():
+		var p: Vector2 = b[1]
+		Art.panel(ci, p.x - 11, p.y - 11, 22, 22, Art.COL.edge)
+		var label = "DASH" if b[0] == "tdash" else ("OBJ" if b[0] == "tactive" else "OEUF")
+		Art.text(ci, label, p.x, p.y - 3, 1, Art.COL.ui, "center")
+	if touch.move_id >= 0:
+		var o: Vector2 = touch.move_origin
+		var a = 0.0
+		while a < TAU:
+			ci.draw_rect(Rect2(roundi(o.x + cos(a) * 18), roundi(o.y + sin(a) * 18), 1, 1), Art.COL.dim)
+			a += 0.2
+		ci.draw_rect(Rect2(roundi(touch.move_pos.x) - 2, roundi(touch.move_pos.y) - 2, 5, 5), Art.COL.gold)
+
+
+func _over_panel(ci: CanvasItem, g: Game, title: String, col: Color, lines: Array) -> void:
+	Art.shade(ci, 0, 0, W, H, 2)
+	var w = 280.0
+	var h = 40.0 + lines.size() * 10 + 14
+	var x = roundf(W / 2 - w / 2)
+	var y = roundf(H / 2 - h / 2) + 10
+	Art.panel(ci, x, y, w, h, col)
+	Art.text(ci, title, W / 2, y + 8, 2, col, "center")
+	for i in lines.size():
+		Art.text(ci, lines[i][0], W / 2, y + 30 + i * 10, 1, lines[i][1] if lines[i].size() > 1 else Art.COL.ui, "center")
+	Art.text(ci, "R : rejouer · Entrée : changer de fourmi", W / 2, y + h - 12, 1, Art.COL.gold, "center")
+
+
+func _run_lines(g: Game) -> Array:
+	var s: Dictionary = g.stats
+	var out = [
+		["Étage %d · %d %s · %d %s" % [g.floor_n, s.rooms, "salles" if s.rooms > 1 else "salle", s.kills, "ennemis" if s.kills > 1 else "ennemi"]],
+		["Essaim max : %d ouvrières · %d objets" % [s.max_workers, g.items.size()]],
+		["Graine de la partie : %d" % g.seed_value, Art.COL.dim],
+	]
+	for id in g.new_unlocks:
+		out.append(["Débloqué : " + Content.ITEMS[id].name, Art.COL.teal])
+	var shown = 0
+	for id in Content.LOCKED:
+		if not unlocked.has(id) and shown < 2:
+			out.append(["À débloquer : " + Content.UNLOCK_HINT[id].to_lower(), Art.COL.dim])
+			shown += 1
+	return out
+
+
+func _draw_cursor(ci: CanvasItem) -> void:
+	if touch.on:
+		return
+	var mp = get_global_mouse_position()
+	if mp.x < 0 or mp.y < 0 or mp.x > W or mp.y > H:
+		return
+	var x = roundi(mp.x)
+	var y = roundi(mp.y)
+	var hov: bool = scene == "play" and game != null and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and game.target != null
+	var c: Color = Art.COL.red if hov else Art.COL.ui
+	for pass_i in 2:
+		var col: Color = Art.OUT if pass_i == 0 else c
+		var o = 1 if pass_i == 0 else 0
+		ci.draw_rect(Rect2(x - 4 + o, y + o, 3, 1), col)
+		ci.draw_rect(Rect2(x + 2 + o, y + o, 3, 1), col)
+		ci.draw_rect(Rect2(x + o, y - 4 + o, 1, 3), col)
+		ci.draw_rect(Rect2(x + o, y + 2 + o, 1, 3), col)
+
+
+func _procession_lead() -> float:
+	return fmod(t * 34, 420) - 60
+
+
+func _draw_procession(ci: CanvasItem, tt: float) -> void:
+	var lead = _procession_lead()
+	var kinds = ["soldier", "soldier", "nurse", "kamikaze", "carrier"]
+	for i in kinds.size():
+		Art.blit(ci, Art.fig(kinds[i], 0, int(tt * 8 + i) % 2), OX + lead - 18 - i * 13, OY + 72 + sin(tt * 3 + i) * 3)
+	Art.blit(ci, Art.hero("reine", 0, int(tt * 6) % 2, false, {}), OX + lead, OY + 72)
+
+
+func _draw_title(ci: CanvasItem) -> void:
+	Art.text(ci, "Fourmilière", W / 2, 6, 3, Art.COL.gold, "center")
+	Art.text(ci, "La dernière reine", W / 2, 29, 1, Art.COL.ui, "center")
+	Art.panel(ci, 92, 100, 200, 68)
+	for i in CONTROLS.size():
+		Art.text(ci, CONTROLS[i], W / 2, 105 + i * 10, 1, Art.COL.gold if i == 1 else Art.COL.ui, "center")
+	if int(t * 2) % 2 == 0:
+		Art.text(ci, "Entrée ou clic : commencer", W / 2, 178, 1, Art.COL.green, "center")
+	Art.text(ci, "Objets débloqués : %d / %d" % [unlocked.size(), Content.ITEMS.size()], W / 2, 196, 1, Art.COL.dim, "center")
+
+
+func _draw_select(ci: CanvasItem) -> void:
+	Art.shade(ci, 40, 40, 304, 176, 4)
+	Art.text(ci, "Choisis ta fourmi", W / 2, 13, 2, Art.COL.gold, "center")
+	var n = Content.CHAR_IDS.size()
+	Art.text(ci, "%d / %d" % [sel + 1, n], W / 2, 31, 1, Art.COL.dim, "center")
+	for i in 3:
+		var o = i - 1
+		var id: String = Content.CHAR_IDS[(sel + o + n) % n]
+		var C: Dictionary = Content.CHARS[id]
+		var x = 12.0 + i * 124
+		var y = 48.0
+		var on = o == 0
+		var cx = x + 57
+		Art.panel(ci, x, y, 114, 146, Art.COL.gold if on else Art.COL.edge)
+		var s = Art.hero(id, 6, int(t * 6) % 2 if on else 0, false, {})
+		ci.draw_texture_rect(s, Rect2(cx - s.get_width(), y + 6 + (roundi(sin(t * 4)) if on else 0), s.get_width() * 2, s.get_height() * 2), false)
+		Art.text(ci, C.name, cx, y + 70, 1, Art.COL.gold if on else Art.COL.ui, "center")
+		for k in C.hearts:
+			ci.draw_texture(Art.heart(2), Vector2(cx - C.hearts * 5 + k * 10, y + 82))
+		for j in C.lines.size():
+			Art.text(ci, C.lines[j], cx, y + 98 + j * 10, 1, Art.COL.ui, "center")
+	if int(t * 2) % 2 == 0:
+		Art.text(ci, "Gauche / droite puis Entrée, ou clic", W / 2, 203, 1, Art.COL.green, "center")
+
+
+func _draw_figures(ci: CanvasItem) -> void:
+	Art.shade(ci, 0, 0, W, H, 3)
+	Art.text(ci, "Les figures de la fourmilière", W / 2, 10, 1, Art.COL.gold, "center")
+	var row1 = [["Cracheuse", Art.hero("cracheuse", 6, 0, false, {})], ["Reine", Art.hero("reine", 6, 0, false, {})], ["Légion-|naire", Art.hero("legionnaire", 6, 0, false, {})], ["Balle", Art.hero("balle", 6, 0, false, {})], ["Feu", Art.hero("feu", 6, 0, false, {})], ["Moisson-|neuse", Art.hero("moissonneuse", 6, 0, false, {})], ["Tisse-|rande", Art.hero("tisserande", 6, 0, false, {})]]
+	for i in row1.size():
+		var x = 30 + i * 54
+		Art.blit(ci, row1[i][1], x, 40)
+		var parts: PackedStringArray = row1[i][0].split("|")
+		for j in parts.size():
+			Art.text(ci, parts[j], x, 56 + j * 9, 1, Art.COL.ui, "center")
+	var row2 = ["soldier", "nurse", "kamikaze", "carrier", "honeypot", "termite", "nasute", "beetle", "spider", "wasp", "gnat", "worm", "roller", "merchant"]
+	for i in row2.size():
+		Art.blit(ci, Art.fig(row2[i], 2 if row2[i] == "merchant" else 6), 16 + i * 26, 92)
+	Art.blit(ci, Art.fig("centiHead", 0), 60, 140)
+	for i in range(4, 0, -1):
+		Art.blit(ci, Art.fig("centiSeg", 0, i % 2), 60 - i * 9, 140)
+	Art.blit(ci, Art.fig("tqueen", 2), 130, 150)
+	Art.blit(ci, Art.fig("rhino", 6), 200, 150)
+	Art.blit(ci, Art.fig("mantis", 6), 260, 150)
+	Art.blit(ci, Art.fig("wqueen", 6), 330, 150)
