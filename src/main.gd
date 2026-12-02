@@ -689,21 +689,65 @@ func _sprite(file: String) -> Texture2D:
 	return _tex_cache[file]
 
 
+## Legs drawn by code under a legless body sprite, in units of the sprite size (facing up = -y).
+## hips: y of the three hip pairs; reach: leg length; ant: antenna base y (or null); col: leg colour.
+const LEGS := {
+	"hero_cracheuse": {"hips": [-0.2, -0.13, -0.07], "half": 0.07, "reach": 0.34, "ant": -0.42, "col": Color("#4d9a66")},
+}
+const OUTLINE := Color("#2a1608")
+
+
 ## Draws a hand-drawn sprite centred on (x, y), turned to face [param ang] (drawn facing up),
-## [param size] px on its longest side, squashing while it walks and flashing when hit.
-func _draw_sprite(ci: CanvasItem, tex: Texture2D, x: float, y: float, ang: float, size: float, walk := 0.0, flash := false, turn := true) -> void:
+## [param size] px on its longest side, flashing when hit. Sprites listed in LEGS get
+## code-drawn legs (tripod gait driven by [param walk]) and antennae.
+func _draw_sprite(ci: CanvasItem, tex: Texture2D, x: float, y: float, ang: float, size: float, walk := 0.0, flash := false, turn := true, file := "") -> void:
 	var s = size / maxf(tex.get_width(), tex.get_height())
-	var sq = 1.0 + 0.07 * sin(walk * PI)
-	ci.draw_set_transform(Vector2(x, y), ang + PI / 2 if turn else 0.0, Vector2(s / sq, s * sq))
-	ci.draw_texture(tex, -tex.get_size() / 2, Color(2.2, 2.2, 2.2) if flash else Color.WHITE)
+	var mod = Color(2.2, 2.2, 2.2) if flash else Color.WHITE
+	var lg = LEGS.get(file)
+	var sway = 0.0 if lg == null else 0.04 * sin(walk * PI)
+	ci.draw_set_transform(Vector2(x, y), (ang + PI / 2 if turn else 0.0) + sway, Vector2.ONE)
+	if lg != null:
+		_draw_legs(ci, lg, walk, size, mod)
+	ci.draw_set_transform(Vector2(x, y), (ang + PI / 2 if turn else 0.0) + sway, Vector2(s, s))
+	ci.draw_texture(tex, -tex.get_size() / 2, mod)
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## Six two-segment legs, alternating tripods (front-left, mid-right, back-left move together).
+func _draw_legs(ci: CanvasItem, lg: Dictionary, walk: float, size: float, mod: Color) -> void:
+	var w_out = 3.0
+	var w_in = 1.4
+	var col = lg.col * mod
+	var segs = []
+	for i in 3:
+		for side in [-1, 1]:
+			var tripod = (i + (0 if side < 0 else 1)) % 2
+			var ph = walk * PI + tripod * PI
+			var swing = sin(ph) * 0.09
+			var lift = maxf(0.0, cos(ph)) * 0.03
+			var hip = Vector2(side * lg.half, lg.hips[i])
+			var spread = [-0.55, 0.0, 0.6][i]
+			var r = lg.reach - lift
+			var foot = hip + Vector2(side * r * cos(spread) * 0.9, r * sin(spread) + swing)
+			var knee = hip.lerp(foot, 0.45) + Vector2(side * 0.06, -0.05)
+			segs.append([hip, knee, foot])
+	if lg.ant != null:
+		var t = Time.get_ticks_msec() / 1000.0
+		for side in [-1, 1]:
+			var base = Vector2(side * 0.04, lg.ant)
+			var elbow = base + Vector2(side * 0.05, -0.12)
+			var tip = elbow + Vector2(side * (0.1 + 0.02 * sin(t * 3 + side)), -0.06 + 0.02 * sin(t * 4))
+			segs.append([base, elbow, tip])
+	for w in [w_out, w_in]:
+		for sg in segs:
+			ci.draw_polyline(PackedVector2Array([sg[0] * size, sg[1] * size, sg[2] * size]), OUTLINE * mod if w == w_out else col, w, true)
 
 
 func _fig(ci: CanvasItem, name: String, x: float, y: float, ang: float, walk: float, flash: bool, turn := true) -> void:
 	var sp = SPRITES.get(name)
 	var tex = _sprite(sp[0]) if sp != null else null
 	if tex != null:
-		_draw_sprite(ci, tex, x, y, ang, sp[1], walk, flash, turn)
+		_draw_sprite(ci, tex, x, y, ang, sp[1], walk, flash, turn, sp[0])
 	else:
 		Art.blit(ci, Art.fig(name, Art.dir8(ang) if turn else 2, int(walk) % 2, flash), x, y)
 
@@ -746,7 +790,7 @@ func _draw_entities(ci: CanvasItem) -> void:
 				var d = q.dir + g.t * 8 if g.dying > 0 else q.dir
 				var ht = _sprite("hero_" + g.char_id)
 				if ht != null:
-					_draw_sprite(ci, ht, X + q.x, Y + q.y, d, 27, q.walk, flash)
+					_draw_sprite(ci, ht, X + q.x, Y + q.y, d, 27, q.walk, flash, true, "hero_" + g.char_id)
 				else:
 					Art.blit(ci, Art.hero(g.char_id, Art.dir8(d), int(q.walk) % 2, flash, g.mods), X + q.x, Y + q.y)
 

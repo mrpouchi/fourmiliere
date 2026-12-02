@@ -1,6 +1,6 @@
 // canvas_fx_room_light — Fourmilière, written with Claude Code Game Studios.
-// Dithered pools of light in a dark room: the queen's glow, the teal mushrooms, blasts.
-// Drawn over the room; reads what was painted below it and darkens it in 5 dithered levels.
+// Soft pools of light in a dark room: the queen's glow, the teal mushrooms, blasts.
+// Drawn over the room; reads what was painted below it and darkens it smoothly.
 // Target: Mobile renderer (Mac, iPhone, iPad). Budget: one screen read and up to 32 light
 // tests per pixel on a 304 x 176 rectangle. The branches are kept: the light loop is short
 // and the teal tint needs a per-pixel choice.
@@ -16,13 +16,10 @@ uniform vec2 rect_origin = vec2(40.0, 40.0);  // where this rectangle sits on th
 uniform vec2 rect_size = vec2(304.0, 176.0);
 group_uniforms;
 
-const float BAYER[16] = float[](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
-// 5 brightness steps chosen with a 4x4 ordered-dither threshold
-const float LEVEL[5] = float[](0.28, 0.46, 0.64, 0.82, 1.0);
 
 void fragment() {
 	vec4 c = texture(screen_tex, SCREEN_UV);
-	vec2 p = floor(rect_origin + UV * rect_size);  // screen pixel, whatever the window scale
+	vec2 p = rect_origin + UV * rect_size;  // screen pixel, whatever the window scale
 	float L = 0.0;
 	float T = 0.0;
 	for (int i = 0; i < count; i++) {
@@ -35,12 +32,10 @@ void fragment() {
 			T += v * teal[i];
 		}
 	}
-	ivec2 b = ivec2(mod(p, 4.0));
-	float bay = (BAYER[b.y * 4 + b.x] + 0.5) / 16.0;
-	int idx = clamp(int(floor((ambient + L) * 4.0 + bay - 0.5)), 0, 4);
-	float f = LEVEL[idx];
+	float lit = clamp(ambient + L, 0.0, 1.0);
+	float f = mix(0.28, 1.0, smoothstep(0.0, 1.0, lit));  // smooth falloff, no dither
 	vec3 o;
-	if (idx >= 2 && T > L * 0.55) {
+	if (lit > 0.5 && T > L * 0.55) {
 		o = vec3(c.r * f * 0.8, c.g * f, min(1.0, c.b * f * 1.1 + 0.03));
 	} else {
 		o = vec3(c.r * f, c.g * f * 0.97, c.b * f * 0.9);

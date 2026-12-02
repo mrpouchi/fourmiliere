@@ -29,6 +29,8 @@ def main():
                 else:
                     r, b = min(r, g + 20), min(b, g + 20)
                 px[x, y] = (r, g, b, int(255 * k))
+            elif kr > kg and r > g + 15 and b > g + 15 and r + g + b < 330:
+                px[x, y] = (r, g, min(b, g), a)  # magenta bleeding into the dark outline
     box = im.getbbox()
     if box:
         im = im.crop(box)
