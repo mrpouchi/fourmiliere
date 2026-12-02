@@ -22,6 +22,7 @@ After play: « c mieux deja la diffiuctlé jaime bien, quoi mtn ? »
 After play: « 1 propose moi plein d'ajout et je te dis. autant de truc que tu veux fait toi plaisir et apres je te mets en mdoe max et tu charbonne jusqua 21h40 vite » — choix : toutes les fourmis, tous les types d'objets, tous les ennemis et boss, tous les systèmes proposés
 After play: « allez go arrete toi a 21h40 »
 After play: « continue 5 minutes »
+After play: « allez juste continue mtn tout le reste »
 
 **Pitch:** Tu es la dernière reine d'une colonie détruite : tu descends les galeries salle par salle, tu craches de l'acide, et chaque objet trouvé fait grossir et évoluer l'essaim qui fonce sur ce que tu désignes.
 
@@ -53,7 +54,7 @@ Le premier vrai combat arrive vers la 2e ou 3e salle : des termites qui chargent
 - Mort → nouvelle partie, avec de nouveaux objets débloqués
 
 ## Goal & fail state
-- But : battre la reine des termites au fond de l'étage 2.
+- But : battre la reine guêpe au fond de l'étage 3.
 - Défaite : la reine n'a plus de vie, et la partie recommence au début.
 
 ## Features
@@ -71,7 +72,10 @@ Le premier vrai combat arrive vers la 2e ou 3e salle : des termites qui chargent
 - [x] Les ouvrières peuvent mourir, les ennemis visent la fourmi la plus proche
 - [x] 7 fourmis jouables : + la Fourmi balle, la Fourmi de feu, la Moissonneuse, la Tisserande (pièges de soie où tu vises)
 - [x] Ennemis champions (rares, 2x vie, meilleur butin)
-- [ ] Objets actifs, familiers, transformations, +15 objets, 4 ennemis, 3e étage + boss, 2 boss par étage, salle maudite, pièges, pièces et clés, musique
+- [x] Objets actifs (F ou clic droit, rechargés en vidant des salles), compagnons (larve cracheuse, puceron, luciole), transformations (3 objets d'une famille), +15 objets passifs : 50 objets en tout
+- [x] 4 nouveaux ennemis : guêpe, moucherons, ver, cloporte roulant
+- [x] 3e étage « nid de guêpes » avec la reine guêpe en boss final ; 2 boss possibles aux étages 1 et 2 (scolopendre ou scarabée rhinocéros, reine des termites ou mante)
+- [x] Salle maudite (coûte un coeur, objet rare), pics et miel collant, clés et coffres, musique chiptune
 
 ## Your systems
 - objets · in the slice

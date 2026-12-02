@@ -36,6 +36,21 @@ window.CONFIG = {
   silk_interval: { value: 0.7, min: 0.2, max: 2, step: 0.05 }, // la Tisserande : s entre deux pièges
   silk_life: { value: 6, min: 1, max: 15, step: 0.5 }, // s
   silk_dps: { value: 2.2, min: 0.5, max: 8, step: 0.1 }, // dégâts par seconde dans la soie
+  fam_damage: { value: 0.6, min: 0.1, max: 3, step: 0.1 }, // Larve cracheuse, par jet
+  music_volume: { value: 0.6, min: 0, max: 1, step: 0.05 },
+  wasp_hp: { value: 4, min: 1, max: 20, step: 0.5 },
+  gnat_hp: { value: 1, min: 0.5, max: 5, step: 0.5 }, // les moucherons viennent par 3
+  worm_hp: { value: 6, min: 1, max: 20, step: 0.5 },
+  roller_hp: { value: 7, min: 1, max: 20, step: 0.5 },
+  rhino_hp: { value: 160, min: 30, max: 500, step: 10 }, // boss possible de l'étage 1
+  mantis_hp: { value: 280, min: 50, max: 800, step: 10 }, // boss possible de l'étage 2
+  wasp_queen_hp: { value: 420, min: 80, max: 1000, step: 10 }, // boss final, étage 3
+  rooms_floor3: { value: 13, min: 6, max: 18, step: 1 },
+  budget_floor3: { value: 10, min: 2, max: 20, step: 0.5 },
+  budget_max3: { value: 18, min: 4, max: 28, step: 1 },
+  chest_chance: { value: 0.12, min: 0, max: 1, step: 0.02 }, // coffre en vidant une salle
+  key_drop: { value: 0.1, min: 0, max: 1, step: 0.02 }, // clé en vidant une salle
+  price_key: { value: 4, min: 1, max: 20, step: 1 },
   champion_chance: { value: 0.12, min: 0, max: 1, step: 0.02 }, // ennemi champion : 2x vie, meilleur butin
   orbit_damage: { value: 1.5, min: 0.25, max: 5, step: 0.25 }, // Goutte orbitale, par contact
   rage_time: { value: 5, min: 1, max: 12, step: 0.5 }, // s de Rage de reine
