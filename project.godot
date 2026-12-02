@@ -1,0 +1,13 @@
+; Engine configuration file.
+; run/main_scene is not set yet: /dev-story or the user sets it once a scene exists.
+
+config_version=5
+
+[application]
+
+config/name="Fourmilière"
+config/features=PackedStringArray("4.7", "Mobile")
+
+[rendering]
+
+renderer/rendering_method="mobile"
