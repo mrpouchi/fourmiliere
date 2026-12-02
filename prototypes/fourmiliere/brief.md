@@ -18,6 +18,9 @@ After play: « ok pour une v1 c pas mal, les visuels sont pas assez clean a mon 
 After play: « c cool la visée comme ca mais je veux que ca vise uniquement qund je reste appuyer, et ca vise lennemi le plus proche de ma souris. le jeu et bcp trop simple pour lisntant pcq les fourmis elles sont cheatés. moi je pense on fait comme isaac, on fait bcp de fourmis differentes (des perso) et un des persos il tire pas dacide mais il controle des fourmis. sinon le reste c des ameliorations des larmes / acide comme sur isaac. moi je pense ce que tu devrais faire c prendre tout ce quil y a dans isaac, en mode les items et tout, et tu les reprends dans ce jeux, en changenant qund meme le lore derriere. »
 After play: « les objets c pas calir ce quils font, avant de les prendre tu dois voir la rareté 0 1 2 3 4 avec la couleur correspodante gris vert bleu violet gold. et ce quil fait description de ce quil fait et son nom en haut a droite ou a gauche de lecran. »
 After play: « c pas grave si les items ont la meme mecanique c normal c un jeu »
+After play: « c mieux deja la diffiuctlé jaime bien, quoi mtn ? »
+After play: « 1 propose moi plein d'ajout et je te dis. autant de truc que tu veux fait toi plaisir et apres je te mets en mdoe max et tu charbonne jusqua 21h40 vite » — choix : toutes les fourmis, tous les types d'objets, tous les ennemis et boss, tous les systèmes proposés
+After play: « allez go arrete toi a 21h40 »
 
 **Pitch:** Tu es la dernière reine d'une colonie détruite : tu descends les galeries salle par salle, tu craches de l'acide, et chaque objet trouvé fait grossir et évoluer l'essaim qui fonce sur ce que tu désignes.
 
@@ -65,6 +68,9 @@ Le premier vrai combat arrive vers la 2e ou 3e salle : des termites qui chargent
 - [x] 3 fourmis jouables : la Cracheuse (acide), la Reine (ne crache pas, dirige son essaim), la Légionnaire (gerbe courte, 4 coeurs)
 - [x] 28 objets originaux, tirés selon la fourmi (acide ou essaim), rareté 0 à 4 en gris, vert, bleu, violet, or, avec nom, rareté et effet affichés avant de prendre
 - [x] Les ouvrières peuvent mourir, les ennemis visent la fourmi la plus proche
+- [x] 6 fourmis jouables : + la Fourmi balle, la Fourmi de feu, la Moissonneuse
+- [x] Ennemis champions (rares, 2x vie, meilleur butin)
+- [ ] Tisserande, objets actifs, familiers, transformations, +15 objets, 4 ennemis, 3e étage + boss, 2 boss par étage, salle maudite, pièges, pièces et clés, musique
 
 ## Your systems
 - objets · in the slice
@@ -80,6 +86,7 @@ Le premier vrai combat arrive vers la 2e ou 3e salle : des termites qui chargent
 
 ## Keep
 - la visée façon LoL *(you said)*
+- c mieux deja la diffiuctlé jaime bien *(you said)* · pins: budget_start 4, budget_per_room 1.6, soldier_damage 0.4, soldier_bite 0.6, kamikaze_damage 4.5, termite_hp 4, nasute_hp 3
 
 ## Avoid
 - objets avec un défaut ou une contrepartie

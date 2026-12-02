@@ -443,12 +443,15 @@ const CHARS = {
   cracheuse: { name: 'La Cracheuse', lines: ['Crache de l\'acide', 'sur ta cible.', 'Objets d\'acide.'], hearts: 3, acid: true, color: 'jade', abC: 'acid', s: 1.3, mand: 0.8 },
   reine: { name: 'La Reine', lines: ['Ne crache pas.', 'Son essaim se bat', 'pour elle.', 'E : pondre.'], hearts: 3, swarm: true, color: 'gold', s: 1.4, mand: 0.7, wings: true },
   legionnaire: { name: 'La Légionnaire', lines: ['4 coeurs, lente.', 'Gerbe d\'acide', 'courte et large.'], hearts: 4, acid: true, spray: true, speedMul: 0.88, color: 'shell', s: 1.35, hd: 2.6, mand: 1.6 },
+  balle: { name: 'La Fourmi balle', lines: ['2 coeurs.', 'Tirs lents et', 'énormes qui', 'transpercent.'], hearts: 2, acid: true, gun: { interval: 'bullet_interval', dmg: 'bullet_damage', pierce: 3, speedMul: 1.3, big: true }, color: 'termhead', s: 1.35, hd: 2.8, mand: 1.2 },
+  feu: { name: 'La Fourmi de feu', lines: ['Flammes à courte', 'portée, très', 'rapides.'], hearts: 3, acid: true, gun: { interval: 'fire_interval', dmg: 'fire_damage', pellets: 'fire_pellets', spread: 'fire_spread', life: 'fire_life', kind: 'fire' }, color: 'flame', s: 1.3, mand: 0.9 },
+  moissonneuse: { name: 'La Moissonneuse', lines: ['Ennemis : 2 fois', 'plus de miettes.', 'Boutique -30%.'], hearts: 3, acid: true, harvest: true, color: 'carrier', crumb: true, s: 1.35, mand: 0.8 },
 };
-const CHAR_IDS = ['cracheuse', 'reine', 'legionnaire'];
+const CHAR_IDS = ['cracheuse', 'reine', 'legionnaire', 'balle', 'feu', 'moissonneuse'];
 function queenSprite(dir, frame, flash, id, bare) {
   id = id || state.char; const C = CHARS[id], m = bare ? {} : state.mods;
   const key = 'pc-' + id + (m.wings ? 'w' : '') + (m.dashHurt ? 'm' : '') + (m.plate ? 'p' : '');
-  return spr(key, 30, f => antPrims({ s: C.s, c: C.color, hd: C.hd, abC: C.abC, mand: m.dashHurt ? 1.7 : C.mand, wings: m.wings || C.wings, plate: m.plate }, f), dir, frame, flash);
+  return spr(key, 30, f => antPrims({ s: C.s, c: C.color, hd: C.hd, abC: C.abC, crumb: C.crumb, mand: m.dashHurt ? 1.7 : C.mand, wings: m.wings || C.wings, plate: m.plate }, f), dir, frame, flash);
 }
 // Pixel maps for the HUD hearts
 const HEART = ['.##.##.', '#######', '#######', '.#####.', '..###..', '...#...'];
@@ -591,7 +594,7 @@ function finishRoom(r) {
         else for (let i = 0; i < 3; i++) r.pickups.push({ kind: 'bigfood', x: x + (i - 1) * 12, y, vx: 0, vy: 0, t: 1 });
       } else if (ch === 'S') {
         const what = shopWhat[si++], item = what === 'item' ? takeItem() : null;
-        if (what !== 'item' || item) r.pedestals.push({ kind: 'shop', what, item, price: tune['price_' + what], x, y, sold: false });
+        if (what !== 'item' || item) r.pedestals.push({ kind: 'shop', what, item, price: Math.round(tune['price_' + what] * (CHARS[state.char].harvest ? 0.7 : 1)), x, y, sold: false });
       } else if (ch === 'K') r.merchant = { x, y };
     }
   });
@@ -862,6 +865,7 @@ const EBASE = { termite: { r: 5, hp: 'termite_hp' }, nasute: { r: 5, hp: 'nasute
 function spawnEnemy(kind, x, y) {
   const b = EBASE[kind], hp = tune[b.hp] * (state.floor === 2 ? tune.floor2_hp : 1);
   const e = { kind, x, y, r: b.r, hp, maxHp: hp, dir: Math.PI / 2, walk: 0, flash: 0, st: 'walk', t: 0, cd: 0.8 + rng() * 1.2, slowT: 0, corrodeT: 0, armor: !!b.armor, spawnT: 0.5, seed: rng() * 6.28, hops: 0 };
+  if (rng() < tune.champion_chance) { e.champ = true; e.hp *= 2; e.maxHp *= 2; } // a rare, tougher champion with better loot
   state.enemies.push(e); return e;
 }
 function spawnCentipede() {
@@ -961,7 +965,8 @@ function killEnemy(e) {
   if (e.dead) return;
   e.dead = true; state.stats.kills++; state.score += e.boss ? 500 : 10;
   sfx.kill(); puff(e.x, e.y, 'kill', e.boss ? 2 : 1); events.push('kill:' + e.kind);
-  if (!e.boss && rng() < tune.food_drop) dropPickup('food', e.x, e.y);
+  if (!e.boss && rng() < tune.food_drop * (CHARS[state.char].harvest ? 2 : 1)) dropPickup('food', e.x, e.y);
+  if (e.champ) { dropPickup('bigfood', e.x, e.y); if (rng() < 0.3) dropPickup('heart', e.x, e.y); }
   if (state.stats.kills >= 40) unlock('corrode');
   if (state.target === e) state.target = null;
   if (state.target && state.target.dead) state.target = null;
@@ -1082,19 +1087,21 @@ function updateQueen(dt) {
   const tgt = validTarget(), C = CHARS[state.char], rage = state.rageT > 0;
   if (tgt && !C.acid && speed <= 1) q.dir = Math.atan2(tgt.y - q.y, tgt.x - q.x);
   if (tgt && C.acid && q.fireCd <= 0) {
-    q.fireCd = (C.spray ? tune.legion_interval : tune.acid_interval) * m.rateMul * (rage ? 0.7 : 1);
+    const G = C.gun;
+    q.fireCd = (G ? tune[G.interval] : C.spray ? tune.legion_interval : tune.acid_interval) * m.rateMul * (rage ? 0.7 : 1);
     const a = Math.atan2(tgt.y - q.y, tgt.x - q.x);
     if (speed <= 1) q.dir = a;
     let fan = [0];
+    if (G && G.pellets) { fan = []; const n = tune[G.pellets]; for (let i = 0; i < n; i++) fan.push(n > 1 ? -tune[G.spread] + 2 * tune[G.spread] * i / (n - 1) : 0); }
     if (C.spray) { fan = []; const n = tune.legion_pellets; for (let i = 0; i < n; i++) fan.push(n > 1 ? -tune.legion_spread + 2 * tune.legion_spread * i / (n - 1) : 0); }
     if (m.split) fan.push(...(C.spray ? [-tune.legion_spread - 0.2, tune.legion_spread + 0.2] : [-0.21, 0.21]));
     const dirs = fan.map(f => a + f);
     if (m.back) dirs.push(a + Math.PI);
-    const dmg = (C.spray ? tune.legion_damage : tune.acid_damage) * m.dmgMul * (rage ? 1.6 : 1);
-    const life = (C.spray ? tune.legion_life : tune.acid_life) * m.rangeMul, sp2 = tune.acid_speed * m.rangeSpeed;
+    const dmg = (G ? tune[G.dmg] : C.spray ? tune.legion_damage : tune.acid_damage) * m.dmgMul * (rage ? 1.6 : 1);
+    const life = (G && G.life ? tune[G.life] : C.spray ? tune.legion_life : tune.acid_life) * m.rangeMul, sp2 = tune.acid_speed * m.rangeSpeed * (G && G.speedMul || 1);
     for (const d of dirs) for (const off of m.double ? [-3, 3] : [0]) {
       const px = -Math.sin(d) * off, py = Math.cos(d) * off;
-      state.shots.push({ x: q.x + Math.cos(d) * 7 + px, y: q.y + Math.sin(d) * 7 + py, vx: Math.cos(d) * sp2, vy: Math.sin(d) * sp2, dmg, life, bounce: m.bounce, pierce: m.pierce, hit: [] });
+      state.shots.push({ x: q.x + Math.cos(d) * 7 + px, y: q.y + Math.sin(d) * 7 + py, vx: Math.cos(d) * sp2, vy: Math.sin(d) * sp2, dmg, life, bounce: m.bounce, pierce: m.pierce + (G && G.pierce || 0), hit: [], kind: G && G.kind, big: G && G.big });
     }
     sfx.spit();
   }
@@ -1491,6 +1498,7 @@ function drawEnemy(e, X, Y) {
     return;
   }
   ctx.drawImage(shadowSpr(e.r + 1), Math.round(X + e.x - e.r - 1), Math.round(Y + e.y + e.r - 3));
+  if (e.champ) { ctx.fillStyle = '#ff4a3a'; for (let k = 0; k < 6; k++) { const a = state.t * 2 + k * Math.PI / 3; ctx.fillRect(Math.round(X + e.x + Math.cos(a) * (e.r + 5)), Math.round(Y + e.y + Math.sin(a) * (e.r + 5)), 2, 2); } }
   blit(fig(e.kind, dir8(e.dir), fr, fl), X + e.x + jx, Y + e.y);
 }
 function drawWorld(room, sx, sy) {
@@ -1543,12 +1551,12 @@ function drawEmissive(sx, sy) { // drawn after the light: acid, threats and trea
   }
   for (const l of state.roomLights) if (Math.sin(state.t * 3 + l.x * 0.7) > 0.6) { ctx.fillStyle = '#e8fff8'; ctx.fillRect(Math.round(X + l.x - 1 + Math.sin(state.t + l.y) * 2), Math.round(Y + l.y - 6), 1, 1); }
   for (const s of state.shots) {
-    const x = Math.round(X + s.x), y = Math.round(Y + s.y), big = m.dmgMul > 1;
+    const x = Math.round(X + s.x), y = Math.round(Y + s.y), big = m.dmgMul > 1 || s.big, fire = s.kind === 'fire';
     ctx.fillStyle = COL.out; ctx.fillRect(x - 2, y - 1, 5, 3); ctx.fillRect(x - 1, y - 2, 3, 5);
-    ctx.fillStyle = m.corrode ? '#a04ad8' : '#5fb82a'; ctx.fillRect(x - 1, y - 1, 3, 3);
-    ctx.fillStyle = m.corrode ? '#e0a8ff' : '#b8ff3c'; ctx.fillRect(x - 1, y, 3, 1); ctx.fillRect(x, y - 1, 1, 3);
+    ctx.fillStyle = fire ? '#c0401a' : m.corrode ? '#a04ad8' : '#5fb82a'; ctx.fillRect(x - 1, y - 1, 3, 3);
+    ctx.fillStyle = fire ? '#ffb040' : m.corrode ? '#e0a8ff' : '#b8ff3c'; ctx.fillRect(x - 1, y, 3, 1); ctx.fillRect(x, y - 1, 1, 3);
     ctx.fillStyle = '#f4ffd0'; ctx.fillRect(x, y, 1, 1);
-    if (big) { ctx.fillStyle = '#b8ff3c'; ctx.fillRect(x - 2, y, 1, 1); ctx.fillRect(x + 2, y, 1, 1); ctx.fillRect(x, y - 2, 1, 1); ctx.fillRect(x, y + 2, 1, 1); }
+    if (big) { ctx.fillStyle = fire ? '#ffb040' : '#b8ff3c'; ctx.fillRect(x - 2, y, 1, 1); ctx.fillRect(x + 2, y, 1, 1); ctx.fillRect(x, y - 2, 1, 1); ctx.fillRect(x, y + 2, 1, 1); }
     if (m.homing) { ctx.fillStyle = '#5fb82a'; ctx.fillRect(Math.round(x - s.vx * 0.03), Math.round(y - s.vy * 0.03), 1, 1); }
   }
   if (m.orbit && !state.dying) {
@@ -1752,16 +1760,19 @@ const scenes = {
   select: {
     update(dt) {
       state.t += dt;
-      if (pressed('KeyA') || pressed('ArrowLeft')) selIndex = (selIndex + 2) % 3;
-      if (pressed('KeyD') || pressed('ArrowRight')) selIndex = (selIndex + 1) % 3;
-      if (mouse.clicked && mouse.y > 48 && mouse.y < 194) { const i = Math.floor((mouse.x - 12) / 124); if (i >= 0 && i < 3) { if (i === selIndex) { newRun(CHAR_IDS[i]); return; } selIndex = i; } }
+      const n = CHAR_IDS.length;
+      if (pressed('KeyA') || pressed('ArrowLeft')) selIndex = (selIndex + n - 1) % n;
+      if (pressed('KeyD') || pressed('ArrowRight')) selIndex = (selIndex + 1) % n;
+      if (mouse.clicked && mouse.y > 48 && mouse.y < 194) { const i = Math.floor((mouse.x - 12) / 124); if (i === 1) { newRun(CHAR_IDS[selIndex]); return; } if (i === 0 || i === 2) selIndex = (selIndex + i - 1 + n) % n; }
       if (pressed('Enter') || pressed('Space')) newRun(CHAR_IDS[selIndex]);
     },
     draw() {
       ctx.drawImage(frameImg(), 0, 0);
       text('Choisis ta fourmi', W / 2, 13, 2, COL.gold, 'center');
-      CHAR_IDS.forEach((id, i) => {
-        const C = CHARS[id], x = 12 + i * 124, y = 48, on = i === selIndex, cx = x + 57;
+      text((selIndex + 1) + ' / ' + CHAR_IDS.length, W / 2, 31, 1, COL.dim, 'center');
+      [-1, 0, 1].forEach((o, i) => { // the chosen ant in the middle, its neighbours on each side
+        const id = CHAR_IDS[(selIndex + o + CHAR_IDS.length) % CHAR_IDS.length];
+        const C = CHARS[id], x = 12 + i * 124, y = 48, on = o === 0, cx = x + 57;
         panel(x, y, 114, 146, on ? COL.gold : COL.edge);
         const s = queenSprite(6, on ? Math.floor(state.t * 6) % 2 : 0, false, id, true);
         ctx.drawImage(s, cx - s.width, y + 6 + (on ? Math.round(Math.sin(state.t * 4)) : 0), s.width * 2, s.height * 2);
