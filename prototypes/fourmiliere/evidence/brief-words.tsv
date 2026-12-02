@@ -1,0 +1,21 @@
+Top-down	fixed top-down room view, one room per screen	evidence/play.png
+pixel art	384x216 native canvas, integer scale, every figure rasterised pixel by pixel	evidence/play.png
+16-bit style	limited ramps, 1 px dark outline, shaded sprites, 5x7 pixel font	evidence/play.png
+crisp pixels	imageSmoothing off, pixelated scaling, no anti-aliased text	evidence/play.png
+limited palette	fixed 3-tone ramps per material (RAMPS in index.html)	evidence/figures.png
+dithered brown soil tiles	procedural dithered soil floor, wetter blue-brown on floor 2	evidence/play.png
+dark rock walls	cobbled dark rock walls with rim highlight	evidence/play.png
+a doorway on each side	doors centred on each wall where a room connects, framed by destination	evidence/play.png
+Glowing teal mushrooms	teal mushroom clusters that cast light	evidence/play.png
+dithered pools of light	Bayer-dithered 5-level light pass around mushrooms, queen and blasts	evidence/play.png
+dark room	ambient light 0.42, rooms dark outside the light pools	evidence/play.png
+golden queen ant	gold queen sprite, the brightest figure	evidence/figures.png
+bright green acid pellets	green acid pellets drawn after the light pass	evidence/play.png
+pale termite	pale termite worker and nasute enemies	evidence/figures.png
+Five tiny red worker ants trail behind her	red soldier/kamikaze ants follow in a V; the run starts with one and grows by eggs and laying (First minute)	evidence/figures.png
+blue beetle	armoured blue beetle enemy	evidence/figures.png
+black spider	black spider with red marking and eyes	evidence/figures.png
+Pixel HUD with hearts and item slots	top band: pixel hearts, food, swarm count, dash bar, item icons, minimap	evidence/play.png
+Moody, atmospheric, retro	dark lit rooms, flickering mushrooms, chiptune sound	evidence/play.png
+a la isaac	room-by-room floors, doors locking in fights, pedestal items, treasure/shop/secret/challenge rooms, minimap	evidence/play.png
+comme dans lol	click an enemy to target it; the queen keeps spitting on it and the swarm attacks it	evidence/play.png

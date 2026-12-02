@@ -1,0 +1,100 @@
+# Game Brief: Fourmilière
+
+## In your words
+une fourmilière façon Isaac : une reine qui crache de l'acide, des salles, plein d'objets, des ouvrières qui la suivent
+1. Après mort : Déblocages
+2. Ouvrières : Les deux (œufs trouvés + ponte)
+3. Combats : Acide + esquive
+4. Look : « Top-down pixel art video game screenshot, 16-bit style, crisp pixels, limited palette. An underground ant-colony room with dithered brown soil tiles and dark rock walls, a doorway on each side. Glowing teal mushrooms create dithered pools of light in a dark room. A golden queen ant in the center shoots small bright green acid pellets at a pale termite. Five tiny red worker ants trail behind her. A blue beetle and a black spider near the walls. Pixel HUD with hearts and item slots. Moody, atmospheric, retro. » — « jaime bien oui a la isaac »
+5. Difficulté : Moyenne
+6. Objectif : Boss étage 2
+7. Contrôles : « wasd et souris mais tu clique sur les ennemis comme dans lol, mais tu bouge avec wasd »
+8. Objets : « 20 objets mais tres soingés aussi »
+9. Essaim : Attaquent ta cible
+10. Esquive : Dash sur Espace
+11. Salles : Trésor, Boutique, Secrète, Défi
+12. Contrepartie : Aucun
+
+**Pitch:** Tu es la dernière reine d'une colonie détruite : tu descends les galeries salle par salle, tu craches de l'acide, et chaque objet trouvé fait grossir et évoluer l'essaim qui fonce sur ce que tu désignes.
+
+**Genre:** action roguelite, salle par salle
+
+**Controls:** ZQSD/WASD (touches physiques) pour bouger · clic sur un ennemi pour le cibler (la reine crache dessus en continu, les ouvrières foncent dessus) · Espace pour le dash
+
+**Question:** est-ce que diriger un essaim au clic tout en esquivant reste amusant pendant toute une partie de 2 étages ?
+
+**Hooks:** l'essaim, c'est ton build : les œufs, la ponte et les objets changent qui te suit et comment ça se bat.
+
+**Intent:**
+
+## Look and references
+- Look: pixel art 16 bits, sombre et atmosphérique. Galeries de terre brune en tuiles tramées, murs de roche sombre. La reine dorée et l'acide vert vif sont les éléments les plus lumineux. Ouvrières rouges, termites pâles, scarabée bleu, araignée noire : chaque ennemi a sa propre silhouette. Contour sombre de 1 px, aucun lissage, une seule taille de pixel. Signature : des halos de lumière turquoise en pointillés autour des champignons lumineux, dans des salles sombres. Tout est dessiné, aucun emoji, aucun simple rond.
+- References: Isaac (une salle par écran, des portes sur les côtés, des objets posés sur un socle, les objets qui se cumulent).
+- View: 2D · Camera: vue de dessus fixe, une salle à l'écran à la fois, transition glissée d'une salle à l'autre, agrandissement en multiples entiers.
+
+## First minute
+Tu commences dans une salle calme avec une seule soldate, et tu te déplaces avec ZQSD. Dans la salle suivante, 2 termites : tu cliques sur l'un, la reine crache, la soldate se jette dessus. La salle est vidée, les portes s'ouvrent avec un « clac », un œuf tombe et éclot en nouvelle ouvrière. Juste après, la salle au trésor : sur le socle, « Acide divisé ». Dans la salle suivante, l'acide se divise en trois pendant que l'essaim déchiquette tout : c'est là que l'idée du jeu se révèle. *(inferred (strong))*
+
+## Challenge
+Le premier vrai combat arrive vers la 2e ou 3e salle : des termites qui chargent et un cracheur qu'il faut esquiver au dash. Un boss attend à la fin de l'étage 1, et la reine des termites au fond de l'étage 2. Si tu meurs, la partie recommence du début, mais tu gardes tes déblocages. L'étage 2 ajoute des ennemis en armure et des toiles qui ralentissent.
+
+## Core loop
+- Entrer dans une salle → les portes se ferment → cibler, cracher, esquiver
+- La salle est vidée → nourriture, œufs, parfois un objet → l'essaim et la reine se renforcent
+- Choisir son chemin : trésor, boutique, salle secrète, défi, boss → étage suivant
+- Mort → nouvelle partie, avec de nouveaux objets débloqués
+
+## Goal & fail state
+- But : battre la reine des termites au fond de l'étage 2.
+- Défaite : la reine n'a plus de vie, et la partie recommence au début.
+
+## Features
+- [x] 2 étages générés à partir de salles faites à la main, avec une salle de départ sûre
+- [x] Reine : crachat d'acide automatique sur la cible cliquée, dash sur Espace sans dégâts
+- [x] Ouvrières qui suivent la reine et attaquent sa cible : soldate, kamikaze, soigneuse, porteuse
+- [x] Ouvrières obtenues par des œufs trouvés et par la ponte (la nourriture sert à pondre)
+- [x] 20 objets soignés, sans défaut, qui se combinent (mutations d'acide, phéromones, ouvrières)
+- [x] 4 types d'ennemis, chacun attaque différemment, plus 2 boss
+- [x] Salle au trésor, boutique (on paie en nourriture), salle secrète (mur à faire exploser), salle de défi (vagues d'ennemis)
+- [x] Butin qui jaillit et vole jusqu'à toi, et fin de salle marquée : portes qui s'ouvrent avec un son
+- [x] Déblocages gardés entre les parties (thin stand-in)
+
+## Your systems
+- objets · in the slice
+- ouvrières (œufs + ponte) · in the slice
+- dash · in the slice
+- salle au trésor · in the slice
+- boutique · in the slice *(guessed)*
+- salle secrète · in the slice *(guessed)*
+- salle de défi · in the slice *(guessed)*
+- déblocages entre les parties · thin stand-in *(guessed)*
+
+## Keep
+-
+
+## Avoid
+- objets avec un défaut ou une contrepartie
+- le nom, les dessins, les personnages et l'interface d'Isaac
+
+## Out of scope
+- un repaire entre les parties, avec des personnages et une histoire: grow it
+- plus de biomes et de boss: grow it
+- modificateurs de difficulté après une victoire: change it after play
+- objets rares et protection contre la malchance: change it after play
+- coop sur un seul écran: change it after play
+- objets qui se multiplient entre eux: add it as a feature
+- parties du jour partagées: needs a server: not built yet
+- app Mac / iPhone / iPad, commandes tactiles, sauvegarde iCloud: sur Godot, après avoir joué (/setup-engine)
+
+## Build order
+1. La tranche : 2 étages, la reine, l'essaim, les ennemis, les 2 boss, la mort et le recommencement
+2. Les 20 objets et la ponte
+3. Les salles spéciales
+4. Les déblocages
+
+---
+**Kill condition:** si cibler au clic n'est toujours pas plus amusant que tirer soi-même après deux séries de réglages. *(guessed)*
+
+**Who it's for / what they feel:** les joueurs solo de roguelites façon Isaac, qui veulent sentir « mon essaim devient monstrueux ». *(guessed)*
+
+**Games you love / don't:** j'aime Isaac (les salles, les objets qui se cumulent).

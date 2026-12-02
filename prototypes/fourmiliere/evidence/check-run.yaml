@@ -1,0 +1,160 @@
+# The one-shot's small check (check-run/1).
+# Written by one-shot-check.sh --record: the results are /prototype's reading of
+# evidence/self-check.tsv; never edited by hand.
+kind: check-run/1
+engine: web
+browser: "unknown"
+time: "2026-12-02 20:46:42"
+checks:
+  - id: boots
+    result: not_run
+    mark: not assessed
+    why: "no Chrome or Chromium on this Mac for the scripted run; played in the app built-in browser, no console errors"
+    evidence:
+      - "evidence/self-check.tsv"
+  - id: shot
+    result: not_run
+    mark: not assessed
+    why: "the scripted shot needs a headless browser; evidence/play.png is a built-in browser capture, looked at"
+    evidence:
+  - id: outlines
+    result: pass
+    evidence:
+      - "evidence/figures.png"
+  - id: brief-words
+    result: pass
+    evidence:
+      - "evidence/brief-words.tsv"
+  - id: emoji
+    result: pass
+    evidence:
+      - "evidence/self-check.tsv"
+  - id: nearest-game
+    result: pass
+    evidence:
+      - "evidence/nearest-game.txt"
+brief_checklist:
+  - id: L1
+    result: pass
+    evidence: "evidence/play.png"
+    item: "Look: pixel art 16 bits, sombre et atmosphérique. Galeries de terre brune en tuiles tramées, murs de roche sombre. La reine dorée et l'acide vert vif sont les éléments les plus lumineux. Ouvrières rouges, termites pâles, scarabée bleu, araignée noire : chaque ennemi a sa propre silhouette. Contour sombre de 1 px, aucun lissage, une seule taille de pixel. Signature : des halos de lumière turquoise en pointillés autour des champignons lumineux, dans des salles sombres. Tout est dessiné, aucun emoji, aucun simple rond."
+  - id: L2
+    result: pass
+    evidence: "evidence/play.png"
+    item: "References: Isaac (une salle par écran, des portes sur les côtés, des objets posés sur un socle, les objets qui se cumulent)."
+  - id: L3
+    result: pass
+    evidence: "index.html:1038"
+    item: "View: 2D · Camera: vue de dessus fixe, une salle à l'écran à la fois, transition glissée d'une salle à l'autre, agrandissement en multiples entiers."
+  - id: F1
+    result: pass
+    evidence: "index.html:575"
+    item: "2 étages générés à partir de salles faites à la main, avec une salle de départ sûre"
+  - id: F2
+    result: pass
+    evidence: "index.html:1011"
+    item: "Reine : crachat d'acide automatique sur la cible cliquée, dash sur Espace sans dégâts"
+  - id: F3
+    result: pass
+    evidence: "index.html:1052"
+    item: "Ouvrières qui suivent la reine et attaquent sa cible : soldate, kamikaze, soigneuse, porteuse"
+  - id: F4
+    result: pass
+    evidence: "index.html:1002"
+    item: "Ouvrières obtenues par des œufs trouvés et par la ponte (la nourriture sert à pondre)"
+  - id: F5
+    result: pass
+    evidence: "index.html:485"
+    item: "20 objets soignés, sans défaut, qui se combinent (mutations d'acide, phéromones, ouvrières)"
+  - id: F6
+    result: pass
+    evidence: "evidence/figures.png"
+    item: "4 types d'ennemis, chacun attaque différemment, plus 2 boss"
+  - id: F7
+    result: pass
+    evidence: "index.html:540"
+    item: "Salle au trésor, boutique (on paie en nourriture), salle secrète (mur à faire exploser), salle de défi (vagues d'ennemis)"
+  - id: F8
+    result: pass
+    evidence: "index.html:1248"
+    item: "Butin qui jaillit et vole jusqu'à toi, et fin de salle marquée : portes qui s'ouvrent avec un son"
+  - id: F9
+    result: pass
+    evidence: "index.html:513"
+    item: "Déblocages gardés entre les parties (thin stand-in)"
+  - id: S1
+    result: pass
+    evidence: "index.html:485"
+    item: "objets · in the slice"
+  - id: S2
+    result: pass
+    evidence: "index.html:1002"
+    item: "ouvrières (œufs + ponte) · in the slice"
+  - id: S3
+    result: pass
+    evidence: "index.html:1019"
+    item: "dash · in the slice"
+  - id: S4
+    result: pass
+    evidence: "index.html:563"
+    item: "salle au trésor · in the slice"
+  - id: S5
+    result: pass
+    evidence: "index.html:540"
+    item: "boutique · in the slice *(guessed)*"
+  - id: S6
+    result: pass
+    evidence: "index.html:978"
+    item: "salle secrète · in the slice *(guessed)*"
+  - id: S7
+    result: pass
+    evidence: "index.html:804"
+    item: "salle de défi · in the slice *(guessed)*"
+  - id: S8
+    result: pass
+    evidence: "index.html:512"
+    item: "déblocages entre les parties · thin stand-in *(guessed)*"
+  - id: M1
+    result: pass
+    evidence: "index.html:580"
+    item: "Tu commences dans une salle calme avec une seule soldate, et tu te déplaces avec ZQSD."
+  - id: M2
+    result: pass
+    evidence: "evidence/play.png"
+    item: "Dans la salle suivante, 2 termites : tu cliques sur l'un, la reine crache, la soldate se jette dessus."
+  - id: M3
+    result: pass
+    evidence: "index.html:950"
+    item: "La salle est vidée, les portes s'ouvrent avec un « clac », un œuf tombe et éclot en nouvelle ouvrière."
+  - id: M4
+    result: pass
+    evidence: "index.html:563"
+    item: "Juste après, la salle au trésor : sur le socle, « Acide divisé »."
+  - id: M5
+    result: pass
+    evidence: "index.html:1011"
+    item: "Dans la salle suivante, l'acide se divise en trois pendant que l'essaim déchiquette tout : c'est là que l'idée du jeu se révèle."
+  - id: M6
+    result: not_run
+    mark: not assessed
+    why: "only the brief's mark, not a game line"
+    item: "*(inferred (strong))*"
+  - id: C1
+    result: pass
+    evidence: "index.html:1102"
+    item: "Le premier vrai combat arrive vers la 2e ou 3e salle : des termites qui chargent et un cracheur qu'il faut esquiver au dash."
+  - id: C2
+    result: pass
+    evidence: "index.html:1136"
+    item: "Un boss attend à la fin de l'étage 1, et la reine des termites au fond de l'étage 2."
+  - id: C3
+    result: pass
+    evidence: "index.html:907"
+    item: "Si tu meurs, la partie recommence du début, mais tu gardes tes déblocages."
+  - id: C4
+    result: pass
+    evidence: "index.html:1124"
+    item: "L'étage 2 ajoute des ennemis en armure et des toiles qui ralentissent."
+not_assessed:
+  - what: "scripted run"
+    why: "no browser found: Chrome, Edge, Chromium or chrome-headless-shell (set PAGE_SHOT_BROWSER to one)"

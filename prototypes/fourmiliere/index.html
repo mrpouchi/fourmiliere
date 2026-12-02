@@ -1,0 +1,1733 @@
+<!doctype html>
+<!-- PROTOTYPE - NOT FOR PRODUCTION -->
+<!-- Question: est-ce que diriger un essaim au clic tout en esquivant reste amusant pendant toute une partie de 2 étages ? -->
+<!-- Date: 2026-12-02 -->
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fourmilière</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #07050a; overflow: hidden; }
+  canvas { display: block; margin: 0 auto; cursor: none; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<script src="config.js"></script>
+<script>
+'use strict';
+// Fourmilière : la dernière reine descend les galeries salle par salle, crache de l'acide sur la
+// cible cliquée, et son essaim fonce dessus. Pixel art 16 bits dessiné en code, rien de chargé.
+
+// ---- Built to be checked ----------------------------------------------------------------
+const params = new URLSearchParams(location.search);
+const tune = new Proxy({}, { get: (_, k) => CONFIG[k].value }); // live: tune.speed is CONFIG.speed.value
+const STEP = 1 / 60;            // simulation step in seconds; motion is per second, never per frame
+const W = 384, H = 216;         // résolution native du pixel art, agrandie en multiples entiers
+const PIXEL = true;
+const TITLE = 'Fourmilière';
+const clock = window.GAME_CLOCK || { now: () => performance.now() / 1000 }; // a check may inject one
+const CHEAP = params.get('render') === 'cheap'; // 2D game: nothing to cheapen
+let seed;
+function rng() { // mulberry32; every gameplay random call reads this, never Math.random
+  seed = (seed + 0x6D2B79F5) | 0;
+  let t = Math.imul(seed ^ (seed >>> 15), seed | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+let vseed = 99; // visual-only randomness (particles, shake): never touches the gameplay sequence
+function vrng() {
+  vseed = (vseed + 0x6D2B79F5) | 0;
+  let t = Math.imul(vseed ^ (vseed >>> 15), vseed | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+const events = []; // window.game.events: anything the game wants a run to see
+
+// ---- Screen ---------------------------------------------------------------------------
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d', { willReadFrequently: true });
+function fit() { // fills the window at any size and pixel ratio
+  const k = Math.min(innerWidth / W, innerHeight / H);
+  const s = PIXEL ? Math.max(1, Math.floor(k)) : k;
+  const r = PIXEL ? 1 : s * (devicePixelRatio || 1);
+  canvas.width = Math.round(W * r); canvas.height = Math.round(H * r);
+  canvas.style.width = Math.round(W * s) + 'px'; canvas.style.height = Math.round(H * s) + 'px';
+  canvas.style.marginTop = Math.max(0, Math.floor((innerHeight - H * s) / 2)) + 'px';
+  canvas.style.imageRendering = PIXEL ? 'pixelated' : 'auto';
+  ctx.setTransform(r, 0, 0, r, 0, 0); ctx.imageSmoothingEnabled = !PIXEL;
+}
+addEventListener('resize', fit); fit();
+function clear(c) { ctx.fillStyle = c; ctx.fillRect(0, 0, W, H); }
+
+// ---- Input: keys by position (event.code), OS key repeat ignored ------------------------
+const down = new Set(), hit = new Set();
+const pressed = code => hit.has(code); // true for one step after the key goes down
+addEventListener('keydown', e => {
+  startAudio();
+  if (!e.repeat) { down.add(e.code); hit.add(e.code); }
+  if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
+});
+addEventListener('keyup', e => down.delete(e.code));
+addEventListener('blur', () => down.clear());
+// Souris : clic sur un ennemi pour le cibler (coordonnées ramenées à la résolution native)
+const mouse = { x: -100, y: -100, clicked: false };
+function toLogical(e) {
+  const r = canvas.getBoundingClientRect();
+  mouse.x = (e.clientX - r.left) / r.width * W; mouse.y = (e.clientY - r.top) / r.height * H;
+}
+canvas.addEventListener('pointermove', toLogical);
+canvas.addEventListener('pointerdown', e => { startAudio(); toLogical(e); mouse.clicked = true; });
+canvas.addEventListener('pointerleave', () => { mouse.x = -100; });
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+// ---- Audio: started on first input, mute on M --------------------------------------------
+let audio = null, muted = false, noiseBuf = null, lastHitSfx = 0;
+function startAudio() {
+  if (!audio) {
+    const ac = window.GAME_AUDIO || new (window.AudioContext || window.webkitAudioContext)(); // a check may inject one
+    const out = ac.createGain(); out.gain.value = muted ? 0 : tune.volume;
+    out.connect(ac.destination); audio = { ac, out };
+  }
+  if (audio.ac.state === 'suspended') audio.ac.resume();
+}
+function setMuted(m) { muted = m; if (audio) audio.out.gain.value = m ? 0 : tune.volume; }
+addEventListener('tune', () => setMuted(muted)); // the tweak panel (an add-on), when added, moved a value: the volume follows
+function tone(freq, dur, type = 'square', vol = 0.3, delay = 0, slideTo = 0) {
+  if (!audio || muted) return;
+  const t = audio.ac.currentTime + delay, o = audio.ac.createOscillator(), g = audio.ac.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, t);
+  if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g).connect(audio.out); o.start(t); o.stop(t + dur);
+}
+function noise(dur, vol, freq = 1500, delay = 0) {
+  if (!audio || muted) return;
+  const ac = audio.ac;
+  if (!noiseBuf) { // deterministic noise, no random calls
+    noiseBuf = ac.createBuffer(1, Math.floor(ac.sampleRate * 0.5), ac.sampleRate);
+    const d = noiseBuf.getChannelData(0); let s = 12345;
+    for (let i = 0; i < d.length; i++) { s = (s * 16807) % 2147483647; d[i] = (s / 2147483647) * 2 - 1; }
+  }
+  const t = ac.currentTime + delay, src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+  src.buffer = noiseBuf; f.type = 'lowpass'; f.frequency.value = freq;
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  src.connect(f).connect(g).connect(audio.out); src.start(t); src.stop(t + dur);
+}
+const sfx = {
+  spit: () => tone(720 + vrng() * 140, 0.05, 'triangle', 0.05, 0, 420),
+  hit: () => { if (clock.now() - lastHitSfx > 0.05) { lastHitSfx = clock.now(); noise(0.04, 0.12, 2600); } },
+  kill: () => { noise(0.12, 0.22, 900); tone(180, 0.12, 'square', 0.08, 0, 70); },
+  door: () => { noise(0.03, 0.3, 3500); tone(260, 0.07, 'square', 0.12, 0.05); tone(390, 0.09, 'square', 0.1, 0.11); },
+  hurt: () => tone(170, 0.28, 'sawtooth', 0.22, 0, 55),
+  dash: () => noise(0.13, 0.16, 1400),
+  pickup: () => { tone(1100, 0.05, 'square', 0.06); tone(1500, 0.07, 'square', 0.06, 0.05); },
+  item: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.16, 'square', 0.09, i * 0.09)),
+  unlock: () => [784, 988, 1175].forEach((f, i) => tone(f, 0.14, 'triangle', 0.1, 0.4 + i * 0.08)),
+  hatch: () => { tone(520, 0.05, 'square', 0.08); tone(780, 0.06, 'square', 0.07, 0.04); },
+  lay: () => tone(300, 0.15, 'triangle', 0.12, 0, 520),
+  boom: () => { noise(0.4, 0.4, 600); tone(90, 0.3, 'sawtooth', 0.15, 0, 40); },
+  slam: () => { noise(0.25, 0.3, 420); tone(70, 0.2, 'square', 0.12, 0, 40); },
+  glue: () => tone(240, 0.08, 'sine', 0.08, 0, 160),
+  boss: () => { tone(80, 0.9, 'sawtooth', 0.22, 0, 45); tone(120, 0.9, 'square', 0.08, 0.1, 60); },
+  buy: () => { tone(880, 0.06, 'square', 0.08); tone(1320, 0.1, 'square', 0.08, 0.06); },
+  denied: () => tone(140, 0.12, 'square', 0.1),
+  heal: () => { tone(660, 0.08, 'sine', 0.1); tone(990, 0.12, 'sine', 0.1, 0.07); },
+  target: () => tone(1400, 0.03, 'square', 0.05),
+  fall: () => tone(600, 0.6, 'triangle', 0.15, 0, 80),
+  wall: () => { noise(0.08, 0.2, 1200); },
+  die: () => [392, 330, 262, 196].forEach((f, i) => tone(f, 0.25, 'square', 0.1, i * 0.18)),
+  win: () => [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, 0.2, 'square', 0.1, i * 0.12)),
+};
+
+// ---- Small helpers --------------------------------------------------------------------
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const angDiff = (a, b) => { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; };
+function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+function hash(x, y, s) { // stable visual noise, independent of the gameplay sequence
+  let h = (Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263) + Math.imul(s | 0, 1442695041)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+const hexCache = {};
+function rgb(h) { return hexCache[h] || (hexCache[h] = [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]); }
+function pack(h) { const c = rgb(h); return (c[0] << 16) | (c[1] << 8) | c[2]; }
+
+// ---- Palette ------------------------------------------------------------------------------
+const COL = { out: '#120b0c', ui: '#f2e6cc', dim: '#9c8c74', gold: '#ffd66b', red: '#ff5a4a', green: '#b8ff3c', teal: '#4fe0c0', purple: '#d08aff', panel: '#140e12', edge: '#4a3a44' };
+const RAMPS = { // [clair, base, sombre]
+  gold: ['#ffe08a', '#e3a33a', '#9c5a1e'], red: ['#e46a4a', '#ab3428', '#661b1c'],
+  orange: ['#ffd06a', '#ff8a2a', '#b0461a'], nurse: ['#c8ecb4', '#7fbf7a', '#3f7048'],
+  carrier: ['#c8784a', '#8c4a2c', '#55291a'], honey: ['#fff0a0', '#f2b830', '#a8681a'],
+  pale: ['#fff6da', '#e2d2a6', '#a08a5e'], termhead: ['#c48a48', '#7a4a24', '#462812'],
+  nasute: ['#7a5a3a', '#4a3020', '#26160c'], beetle: ['#7fa6ff', '#3557b8', '#1a2860'],
+  spider: ['#5a4c66', '#2a2232', '#110c16'], centi: ['#f0905a', '#b4442a', '#5c1c16'],
+  queenT: ['#fff6e6', '#ecd6b4', '#a89070'], egg: ['#ffffff', '#efe8d4', '#b8ad92'],
+  acid: ['#eaffb0', '#b8ff3c', '#5fb82a'], teal: ['#c8fff4', '#4fe0c0', '#1f8a7a'],
+  stem: ['#f4ecd8', '#d0c4a8', '#8a7c64'], rock: ['#6a5d72', '#463c4e', '#2a2230'],
+  rock2: ['#5c6c84', '#3a465c', '#222a3a'], wing: ['#f0f8ff', '#b8d0e8', '#7890a8'],
+  shell: ['#8a6448', '#5a3c2a', '#33201a'], purple: ['#e0a8ff', '#a04ad8', '#5a2080'],
+  blue: ['#a8d8ff', '#4a90e0', '#1e4a90'], flame: ['#fff0a0', '#ff9a2a', '#c0401a'],
+  heart: ['#ff9a9a', '#e03a3a', '#8a1a22'], resin: ['#f2b85a', '#c47a28', '#7a4214'],
+  merchant: ['#a8a0b4', '#6c6478', '#3a3444'],
+};
+const SOIL = { 1: ['#3b2518', '#4a2f1e', '#57381f', '#653f24', '#7a5030'], 2: ['#241c18', '#2e241e', '#3a2c24', '#46362c', '#54443a'] };
+const WALL = { 1: ['#0e0a10', '#231c28', '#342a3a', '#3c3142', '#4c4054', '#55485e'], 2: ['#0a0c12', '#1c2230', '#283244', '#2e384c', '#3e4c64', '#465670'] };
+const FRAMEP = ['#060407', '#110c13', '#18121c', '#1c1620', '#241d2a', '#282030'];
+
+// ---- Font: 5x7 pixel glyphs, drawn pixel by pixel (one pixel density, no font file) -----
+const GL = {
+  A: '.###. #...# #...# ##### #...# #...# #...#', B: '####. #...# #...# ####. #...# #...# ####.',
+  C: '.###. #...# #.... #.... #.... #...# .###.', D: '####. #...# #...# #...# #...# #...# ####.',
+  E: '##### #.... #.... ####. #.... #.... #####', F: '##### #.... #.... ####. #.... #.... #....',
+  G: '.###. #...# #.... #.### #...# #...# .####', H: '#...# #...# #...# ##### #...# #...# #...#',
+  I: '.###. ..#.. ..#.. ..#.. ..#.. ..#.. .###.', J: '..### ...#. ...#. ...#. ...#. #..#. .##..',
+  K: '#...# #..#. #.#.. ##... #.#.. #..#. #...#', L: '#.... #.... #.... #.... #.... #.... #####',
+  M: '#...# ##.## #.#.# #.#.# #...# #...# #...#', N: '#...# #...# ##..# #.#.# #..## #...# #...#',
+  O: '.###. #...# #...# #...# #...# #...# .###.', P: '####. #...# #...# ####. #.... #.... #....',
+  Q: '.###. #...# #...# #...# #.#.# #..#. .##.#', R: '####. #...# #...# ####. #.#.. #..#. #...#',
+  S: '.#### #.... #.... .###. ....# ....# ####.', T: '##### ..#.. ..#.. ..#.. ..#.. ..#.. ..#..',
+  U: '#...# #...# #...# #...# #...# #...# .###.', V: '#...# #...# #...# #...# #...# .#.#. ..#..',
+  W: '#...# #...# #...# #.#.# #.#.# #.#.# .#.#.', X: '#...# #...# .#.#. ..#.. .#.#. #...# #...#',
+  Y: '#...# #...# .#.#. ..#.. ..#.. ..#.. ..#..', Z: '##### ....# ...#. ..#.. .#... #.... #####',
+  0: '.###. #...# #..## #.#.# ##..# #...# .###.', 1: '..#.. .##.. ..#.. ..#.. ..#.. ..#.. .###.',
+  2: '.###. #...# ....# ...#. ..#.. .#... #####', 3: '####. ....# ....# .###. ....# ....# ####.',
+  4: '...#. ..##. .#.#. #..#. ##### ...#. ...#.', 5: '##### #.... ####. ....# ....# #...# .###.',
+  6: '.###. #.... #.... ####. #...# #...# .###.', 7: '##### ....# ...#. ..#.. .#... .#... .#...',
+  8: '.###. #...# #...# .###. #...# #...# .###.', 9: '.###. #...# #...# .#### ....# ....# .###.',
+  '.': '..... ..... ..... ..... ..... .##.. .##..', ',': '..... ..... ..... ..... .##.. ..#.. .#...',
+  ':': '..... .##.. .##.. ..... .##.. .##.. .....', '!': '..#.. ..#.. ..#.. ..#.. ..#.. ..... ..#..',
+  '?': '.###. #...# ....# ...#. ..#.. ..... ..#..', "'": '..#.. ..#.. .#... ..... ..... ..... .....',
+  '-': '..... ..... ..... .###. ..... ..... .....', '+': '..... ..#.. ..#.. ##### ..#.. ..#.. .....',
+  '/': '....# ...#. ...#. ..#.. .#... .#... #....', '(': '...#. ..#.. .#... .#... .#... ..#.. ...#.',
+  ')': '.#... ..#.. ...#. ...#. ...#. ..#.. .#...', '%': '##..# ##.#. ...#. ..#.. .#... .#.## #..##',
+  '>': '.#... ..#.. ...#. ....# ...#. ..#.. .#...', '<': '...#. ..#.. .#... #.... .#... ..#.. ...#.',
+  '=': '..... ..... ##### ..... ##### ..... .....', '"': '.#.#. .#.#. ..... ..... ..... ..... .....',
+  '*': '..... #...# .#.#. ..#.. .#.#. #...# .....', '·': '..... ..... ..... ..#.. ..... ..... .....',
+};
+const GLP = {};
+for (const k in GL) { const pts = []; GL[k].split(' ').forEach((row, r) => { for (let c = 0; c < 5; c++) if (row[c] === '#') pts.push(c, r); }); GLP[k] = pts; }
+const CIRC = [1, -1, 2, -2, 3, -1], ACUTE = [3, -2, 2, -1], GRAVE = [1, -2, 2, -1], TREMA = [1, -1, 3, -1];
+const ACC = { 'É': ['E', ACUTE], 'È': ['E', GRAVE], 'Ê': ['E', CIRC], 'Ë': ['E', TREMA], 'À': ['A', GRAVE], 'Â': ['A', CIRC], 'Î': ['I', CIRC], 'Ï': ['I', TREMA], 'Ô': ['O', CIRC], 'Û': ['U', CIRC], 'Ù': ['U', GRAVE], 'Ç': ['C', [2, 7, 1, 8]] };
+function norm(s) { return String(s).toUpperCase().replace(/Œ/g, 'OE').replace(/[’‘]/g, "'").replace(/[«»“”]/g, '"'); }
+function tw(s, sc = 1) { s = norm(s); return s.length ? (s.length * 6 - 1) * sc : 0; }
+function glyphs(s, x, y, col, sc) {
+  ctx.fillStyle = col;
+  for (let i = 0; i < s.length; i++) {
+    let ch = s[i], extra = null;
+    if (ACC[ch]) { extra = ACC[ch][1]; ch = ACC[ch][0]; }
+    const pts = GLP[ch], gx = x + i * 6 * sc;
+    if (pts) for (let j = 0; j < pts.length; j += 2) ctx.fillRect(gx + pts[j] * sc, y + pts[j + 1] * sc, sc, sc);
+    if (extra) for (let j = 0; j < extra.length; j += 2) ctx.fillRect(gx + extra[j] * sc, y + extra[j + 1] * sc, sc, sc);
+  }
+}
+function text(s, x, y, sc = 1, col = COL.ui, align = 'left', sh = COL.out) {
+  s = norm(s); const w = tw(s, sc);
+  x = Math.round(align === 'center' ? x - w / 2 : align === 'right' ? x - w : x); y = Math.round(y);
+  if (sh) { glyphs(s, x, y + 1, sh, sc); if (sc > 1) glyphs(s, x + 1, y + 1, sh, sc); }
+  glyphs(s, x, y, col, sc);
+}
+function wrap(s, max) {
+  const lines = []; let cur = '';
+  for (const w of norm(s).split(' ')) { const n = cur ? cur + ' ' + w : w; if (n.length > max && cur) { lines.push(cur); cur = w; } else cur = n; }
+  if (cur) lines.push(cur);
+  return lines;
+}
+
+// ---- Sprites: figures rasterised from shapes, so every rotation stays crisp pixel art -----
+const E = (x, y, rx, ry, c, rot = 0) => ({ t: 0, x, y, rx, ry, c, rot });
+const L = (x0, y0, x1, y1, c, w = 0.55, k = 2) => ({ t: 1, x0, y0, x1, y1, c, w, k });
+function primColor(p, k) { const r = RAMPS[p.c]; return pack(r ? r[k] : p.c); }
+function raster(size, prims, angle = 0, flash = false) {
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  const g = c.getContext('2d'), img = g.createImageData(size, size), d = img.data;
+  const ca = Math.cos(angle), sa = Math.sin(angle), h = size / 2, n = size * size;
+  const px = new Int32Array(n).fill(-1);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const sx = x + 0.5 - h, sy = y + 0.5 - h;
+    const lx = sx * ca + sy * sa, ly = -sx * sa + sy * ca;
+    let col = -1;
+    for (const p of prims) {
+      if (p.t === 0) {
+        let dx = lx - p.x, dy = ly - p.y;
+        if (p.rot) { const cr = Math.cos(p.rot), sr = Math.sin(p.rot), ex = dx * cr + dy * sr; dy = -dx * sr + dy * cr; dx = ex; }
+        if ((dx * dx) / (p.rx * p.rx) + (dy * dy) / (p.ry * p.ry) > 1) continue;
+        const R = Math.max(p.rx, p.ry); let k = 1;
+        if (RAMPS[p.c] && R >= 1.6) { // light from the top left of the screen, whatever the rotation
+          const cx = p.x * ca - p.y * sa, cy = p.x * sa + p.y * ca;
+          const s = (-(sx - cx) - (sy - cy)) / (R * 1.414);
+          k = s > 0.38 ? 0 : s < -0.42 ? 2 : 1;
+        }
+        col = primColor(p, k);
+      } else {
+        const vx = p.x1 - p.x0, vy = p.y1 - p.y0, l2 = vx * vx + vy * vy || 1;
+        const tt = clamp(((lx - p.x0) * vx + (ly - p.y0) * vy) / l2, 0, 1);
+        const qx = p.x0 + vx * tt - lx, qy = p.y0 + vy * tt - ly;
+        if (qx * qx + qy * qy <= p.w * p.w) col = primColor(p, p.k);
+      }
+    }
+    px[y * size + x] = col;
+  }
+  const o = pack(COL.out);
+  for (let i = 0; i < n; i++) {
+    let v = px[i];
+    if (v < 0) { // 1 px dark outline around every figure
+      const x = i % size, y = (i / size) | 0;
+      if ((x > 0 && px[i - 1] >= 0) || (x < size - 1 && px[i + 1] >= 0) || (y > 0 && px[i - size] >= 0) || (y < size - 1 && px[i + size] >= 0)) v = -2;
+      else continue;
+    }
+    const col = v === -2 ? o : flash ? 0xffffff : v;
+    d[i * 4] = col >> 16; d[i * 4 + 1] = (col >> 8) & 255; d[i * 4 + 2] = col & 255; d[i * 4 + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  return c;
+}
+const SPR = new Map();
+function spr(key, size, build, dir = 0, frame = 0, flash = false) {
+  const k = key + '|' + dir + '|' + frame + '|' + (flash ? 1 : 0);
+  let c = SPR.get(k);
+  if (!c) { c = raster(size, build(frame), dir * Math.PI / 4, flash); SPR.set(k, c); }
+  return c;
+}
+const dir8 = a => ((Math.round(a / (Math.PI / 4)) % 8) + 8) % 8;
+function blit(c, x, y) { ctx.drawImage(c, Math.round(x - c.width / 2), Math.round(y - c.height / 2)); }
+
+// Figures: forward is +x, so a sprite rotates to face where it goes.
+function antPrims(o, frame) {
+  const s = o.s, f = frame ? 1 : -1, P = [], legC = o.legC || RAMPS[o.c][2]; // legs in the body's dark tone, so they read against the outline
+  [[1.4, 2.6, 4.4], [0.2, 0.2, 4.9], [-1.0, -2.6, 4.4]].forEach(([bx, fx, reach], i) => {
+    for (const side of [-1, 1]) {
+      const sw = (((i + (side > 0 ? 1 : 0)) % 2) ? f : -f) * 1.2; // alternating tripod gait
+      P.push(L(bx * s, side * 0.8 * s, (fx + sw) * s, side * reach * s, legC, 0.62));
+    }
+  });
+  for (const side of [-1, 1]) { // elbowed antennae
+    P.push(L(4.6 * s, side * 0.9 * s, 6.2 * s, side * 2.4 * s, legC, 0.55));
+    P.push(L(6.2 * s, side * 2.4 * s, 8.0 * s, side * 1.7 * s, legC, 0.55));
+  }
+  const ab = o.ab || [3.6, 2.8];
+  P.push(E(-4.8 * s, 0, ab[0] * s, ab[1] * s, o.abC || o.c));
+  if (o.crumb) P.push(E(-4.6 * s, 0, 1.7 * s, 1.5 * s, 'honey'));
+  if (o.wings) for (const side of [-1, 1]) P.push(E(-3.6 * s, side * 2.3 * s, 3.9 * s, 1.3 * s, 'wing', side * 0.45));
+  P.push(E(-1.7 * s, 0, 0.9 * s, 0.7 * s, o.c));
+  P.push(E(0, 0, 2.1 * s, 1.75 * s, o.plate ? 'shell' : o.c));
+  if (o.mand) for (const side of [-1, 1]) P.push(L(4.8 * s, side * 1.0 * s, (5.6 + o.mand) * s, side * 0.2 * s, legC, 0.55));
+  const hd = o.hd || 1.9;
+  P.push(E(3.3 * s, 0, hd * s, hd * 0.92 * s, o.hc || o.c));
+  return P;
+}
+function termitePrims(frame, nasute) {
+  const s = 1.1, f = frame ? 1 : -1, P = [], legC = '#9a7a4a';
+  [[1.0, 2.2, 3.9], [0, 0, 4.3], [-1.0, -2.2, 3.9]].forEach(([bx, fx, reach], i) => {
+    for (const side of [-1, 1]) { const sw = (((i + (side > 0 ? 1 : 0)) % 2) ? f : -f) * 1.0; P.push(L(bx * s, side * 1.0 * s, (fx + sw) * s, side * reach * s, legC, 0.6)); }
+  });
+  for (const side of [-1, 1]) P.push(nasute ? L(3.6 * s, side * 1.6 * s, 5.6 * s, side * 3.6 * s, legC, 0.55) : L(4.6 * s, side * 1.0 * s, 7.4 * s, side * 2.8 * s, legC, 0.55));
+  P.push(E(-3.9 * s, 0, 4.3 * s, 3.1 * s, 'pale'));
+  for (const k of [-2.2, -0.2, 1.8]) { const hh = 3.1 * s * Math.sqrt(Math.max(0, 1 - (k / 4.3) ** 2)) - 0.7; P.push(L((-3.9 + k) * s, -hh, (-3.9 + k) * s, hh, 'pale', 0.45, 2)); }
+  P.push(E(0, 0, 2.1 * s, 1.9 * s, 'pale'));
+  if (!nasute) {
+    for (const side of [-1, 1]) P.push(L(4.2 * s, side * 1.4 * s, 6.8 * s, -side * 0.3 * s, '#3a2010', 0.6));
+    P.push(E(3.0 * s, 0, 2.2 * s, 2.0 * s, 'termhead'));
+  } else {
+    P.push(L(3.6 * s, 0, 7.6 * s, 0, 'nasute', 0.9, 1));
+    P.push(E(2.6 * s, 0, 2.4 * s, 2.4 * s, 'nasute'));
+    P.push(E(7.6 * s, 0, 1.0 * s, 1.0 * s, 'nasute'));
+  }
+  return P;
+}
+function beetlePrims(frame) {
+  const s = 1.1, f = frame ? 1 : -1, P = [], legC = '#3a4a90';
+  [[2.0, 3.6, 6.4], [0, 0.4, 6.8], [-2.2, -3.4, 6.4]].forEach(([bx, fx, reach], i) => {
+    for (const side of [-1, 1]) { const sw = (((i + (side > 0 ? 1 : 0)) % 2) ? f : -f) * 0.9; P.push(L(bx * s, side * 2 * s, (fx + sw) * s, side * reach * s, legC, 0.65)); }
+  });
+  P.push(E(-0.6 * s, 0, 6.6 * s, 5.4 * s, 'beetle'));
+  P.push(L(-7 * s, 0, 3.0 * s, 0, '#101838', 0.5));
+  P.push(E(4.4 * s, 0, 2.4 * s, 3.4 * s, 'beetle'));
+  P.push(L(6.4 * s, 0, 9.0 * s, 0, '#101838', 0.7));
+  P.push(E(6.6 * s, 0, 1.4 * s, 1.8 * s, 'spider'));
+  P.push(E(9.0 * s, 0, 0.8 * s, 0.8 * s, 'beetle'));
+  return P;
+}
+function spiderPrims(frame) {
+  const s = 1.15, f = frame ? 1 : -1, P = [], legC = '#5a4c66';
+  for (let i = 0; i < 4; i++) for (const side of [-1, 1]) {
+    const bx = 2.0 - i * 1.0, sw = (((i + (side > 0 ? 1 : 0)) % 2) ? f : -f) * 0.9;
+    const kx = bx + (1.6 - i * 1.2), ky = side * 4.4, fx = bx + (3.2 - i * 2.4) + sw, fy = side * 7.4;
+    P.push(L(bx * s, side * 1.2 * s, kx * s, ky * s, legC, 0.65)); P.push(L(kx * s, ky * s, fx * s, fy * s, legC, 0.6));
+  }
+  P.push(E(-3.6 * s, 0, 4.2 * s, 3.6 * s, 'spider'));
+  P.push(E(-3.8 * s, 0, 1.0 * s, 1.7 * s, 'heart'));
+  P.push(E(1.6 * s, 0, 2.6 * s, 2.2 * s, 'spider'));
+  for (const side of [-1, 1]) P.push(E(3.4 * s, side * 0.8 * s, 0.7, 0.7, '#ff3a3a'));
+  return P;
+}
+function centiHeadPrims(frame) {
+  const s = 1.1, P = [], c = '#2a0a08';
+  for (const side of [-1, 1]) {
+    P.push(L(2.4 * s, side * 1.2 * s, 7.6 * s, side * 3.6 * s, '#c08840', 0.45));
+    P.push(L(2.0 * s, side * 2.4 * s, 4.4 * s, side * 2.2 * s, c, 0.7));
+    P.push(L(4.4 * s, side * 2.2 * s, 5.4 * s, side * 0.6 * s, c, 0.6));
+    P.push(L(-0.5 * s, side * 2.8 * s, (-1.4 + (frame ? 0.8 : -0.8) * side) * s, side * 5.4 * s, '#c08840', 0.5));
+  }
+  P.push(E(0, 0, 3.2 * s, 3.8 * s, 'centi'));
+  P.push(E(1.4 * s, 0, 1.2 * s, 2.0 * s, 'centi'));
+  return P;
+}
+function centiSegPrims(frame) {
+  const s = 1.1, P = [];
+  for (const side of [-1, 1]) { const sw = (frame ? 1 : -1) * side * 0.9; P.push(L(0, side * 3.4 * s, (-1.2 + sw) * s, side * 6.4 * s, '#c08840', 0.5)); }
+  P.push(E(0, 0, 3.0 * s, 4.2 * s, 'centi'));
+  P.push(L(-0.6 * s, -3.6 * s, -0.6 * s, 3.6 * s, 'centi', 0.45, 2));
+  return P;
+}
+function tqueenPrims(frame) {
+  const P = [], legC = '#5a4428';
+  for (const side of [-1, 1]) for (let i = 0; i < 3; i++) { const sw = (frame ? 1 : -1) * ((i % 2) ? 1 : -1) * 0.8; P.push(L(11 - i * 1.6, side * 3, 10.5 - i * 2.4 + sw, side * 7.5, legC, 0.6)); }
+  for (const side of [-1, 1]) P.push(L(19, side * 1.5, 24, side * 5.5, legC, 0.5));
+  P.push(E(-6, 0, 16, 12, 'queenT'));
+  for (const x of [-18, -13.5, -9, -4.5, 0, 4.5]) { const hh = 12 * Math.sqrt(Math.max(0, 1 - ((x + 6) / 16) ** 2)) - 1; P.push(L(x, -hh, x, hh, 'queenT', 0.6, 2)); }
+  P.push(E(-10, -4, 4.5, 2.4, '#fffaf0'));
+  P.push(E(12, 0, 3.4, 4.2, 'pale'));
+  for (const side of [-1, 1]) P.push(L(19, side * 1.6, 22.5, -side * 0.4, '#3a2010', 0.7));
+  P.push(E(17.5, 0, 3.2, 3.0, 'termhead'));
+  return P;
+}
+function merchantPrims() {
+  const P = [];
+  for (const side of [-1, 1]) P.push(L(5.5, side * 1.5, 8.8, side * 4.2, '#2a2232', 0.5));
+  P.push(E(0, 0, 6.4, 4.8, 'merchant'));
+  for (const x of [-4.2, -2, 0.2, 2.4]) { const hh = 4.8 * Math.sqrt(Math.max(0, 1 - (x / 6.4) ** 2)) - 0.6; P.push(L(x, -hh, x, hh, 'merchant', 0.45, 2)); }
+  P.push(E(5.4, 0, 1.6, 3.0, 'merchant'));
+  return P;
+}
+function rockPrims(c, v, moss) { // a lumpy boulder: several shaded lumps, a crack, a touch of moss or water
+  const crack = '#18121c';
+  return v === 0
+    ? [E(0.4, 2, 7.2, 5.2, c), E(-2.6, -0.6, 4.6, 4.4, c), E(3, -0.8, 3.8, 3.8, c), E(0.6, -3.4, 3.2, 2.4, c), L(-1.2, -2.6, 0.4, 0.2, crack, 0.5), L(0.4, 0.2, 2.6, 1.2, crack, 0.5), E(2.8, 5.2, 2.4, 0.9, moss), E(-3.8, -3, 1.2, 0.7, '#8a7c94')]
+    : [E(-0.6, 1.6, 6.8, 5.4, c), E(2.6, -1.4, 4.2, 4, c), E(-3.2, -1.8, 3.2, 3, c), L(1.4, -4, 2.2, -1.2, crack, 0.5), L(2.2, -1.2, 1, 1.6, crack, 0.5), L(-4, 1.8, -2, 2.6, crack, 0.45), E(-4.4, 4.8, 2.2, 0.8, moss), E(1.6, -4.4, 1.2, 0.7, '#8a7c94')];
+}
+const larvaPrims = () => [E(0, 0, 2.8, 1.9, 'egg'), L(-0.8, -1.6, -0.8, 1.6, 'egg', 0.4, 2), L(0.8, -1.6, 0.8, 1.6, 'egg', 0.4, 2)];
+const FIGS = {
+  soldier: { size: 22, b: f => antPrims({ s: 1.0, c: 'red', hd: 2.4, mand: 1.3 }, f) },
+  kamikaze: { size: 22, b: f => antPrims({ s: 0.95, c: 'red', abC: 'orange', ab: [4.4, 3.5] }, f) },
+  nurse: { size: 22, b: f => antPrims({ s: 0.92, c: 'nurse' }, f) },
+  carrier: { size: 22, b: f => antPrims({ s: 0.95, c: 'carrier', crumb: true }, f) },
+  honeypot: { size: 22, b: f => antPrims({ s: 0.95, c: 'carrier', abC: 'honey', ab: [4.8, 4.2] }, f) },
+  larva: { size: 10, b: larvaPrims },
+  termite: { size: 24, b: f => termitePrims(f, false) },
+  nasute: { size: 24, b: f => termitePrims(f, true) },
+  beetle: { size: 26, b: beetlePrims },
+  spider: { size: 26, b: spiderPrims },
+  centiHead: { size: 22, b: centiHeadPrims },
+  centiSeg: { size: 18, b: centiSegPrims },
+  tqueen: { size: 52, b: tqueenPrims },
+  merchant: { size: 20, b: merchantPrims },
+  egg: { size: 10, b: () => [E(0, 0, 3.1, 2.3, 'egg')] },
+  food: { size: 8, b: () => [E(-0.4, 0.3, 2.0, 1.5, 'honey'), E(1.2, -0.6, 1.1, 0.9, 'honey')] },
+  bigfood: { size: 10, b: () => [E(0, 0, 3.2, 2.3, 'honey', 0.4), E(-0.9, -0.7, 1.0, 0.6, '#fff4c0')] },
+  pedestal: { size: 18, b: () => [E(0, 1.5, 7, 4.4, 'rock'), E(0, 0, 5.4, 3.0, 'stem')] },
+  trap: { size: 26, b: () => [E(0, 0, 11, 7.5, 'rock'), E(0, 0.5, 9, 5.8, '#050304'), E(0, 2.5, 6, 2.6, '#140a0c')] },
+  plug: { size: 18, b: () => [E(0, 0, 8.2, 8.2, 'resin'), L(-6, -2.5, 6, -2.5, 'resin', 0.45, 2), L(-6, 2.5, 6, 2.5, 'resin', 0.45, 2), L(0, -2.5, 0, 2.5, 'resin', 0.45, 2), E(-3, -4.5, 1.8, 1.0, '#ffe0a0')] },
+  rock0: { size: 18, b: () => rockPrims('rock', 0, '#4a6a3a') },
+  rock1: { size: 18, b: () => rockPrims('rock', 1, '#5a7a40') },
+  rock2a: { size: 18, b: () => rockPrims('rock2', 0, '#6a88a8') },
+  rock2b: { size: 18, b: () => rockPrims('rock2', 1, '#6a88a8') },
+  mush: { size: 16, b: () => [E(-2.2, 3, 0.9, 2.4, 'stem'), E(2.6, 3.6, 0.8, 2.0, 'stem'), E(0.4, 1, 1.0, 2.8, 'stem'), E(-2.4, 0.6, 3.0, 2.2, 'teal'), E(2.8, 1.8, 2.4, 1.7, 'teal'), E(0.4, -2.4, 3.8, 2.7, 'teal'), E(-0.6, -3.2, 0.7, 0.5, '#e8fff8'), E(1.8, -2.0, 0.6, 0.5, '#e8fff8'), E(-3, 0, 0.6, 0.5, '#e8fff8')] },
+};
+const fig = (name, dir = 0, frame = 0, flash = false) => spr(name, FIGS[name].size, FIGS[name].b, dir, frame, flash);
+function queenSprite(dir, frame, flash) {
+  const m = state.mods, key = 'queen' + (m.wings ? 'w' : '') + (m.dashHurt ? 'm' : '') + (m.plate ? 'p' : '');
+  return spr(key, 30, f => antPrims({ s: 1.4, c: 'gold', mand: m.dashHurt ? 1.7 : 0.7, wings: m.wings, plate: m.plate }, f), dir, frame, flash);
+}
+// Pixel maps for the HUD hearts
+const HEART = ['.##.##.', '#######', '#######', '.#####.', '..###..', '...#...'];
+const heartCache = {};
+function heartSpr(v) { // v: 0 empty, 1 half, 2 full
+  if (heartCache[v]) return heartCache[v];
+  const c = document.createElement('canvas'); c.width = 9; c.height = 8;
+  const g = c.getContext('2d'), filled = new Set();
+  HEART.forEach((row, r) => { for (let x = 0; x < 7; x++) if (row[x] === '#') filled.add((x + 1) + ',' + (r + 1)); });
+  for (let y = 0; y < 8; y++) for (let x = 0; x < 9; x++) {
+    const k = x + ',' + y;
+    if (filled.has(k)) {
+      const full = v === 2 || (v === 1 && x <= 4);
+      g.fillStyle = !full ? '#3a2830' : (x === 2 && y === 2) ? '#ffc0c0' : (y >= 5 || x === 7) ? '#a82230' : '#e8383a';
+    } else if (filled.has((x - 1) + ',' + y) || filled.has((x + 1) + ',' + y) || filled.has(x + ',' + (y - 1)) || filled.has(x + ',' + (y + 1))) g.fillStyle = COL.out;
+    else continue;
+    g.fillRect(x, y, 1, 1);
+  }
+  return (heartCache[v] = c);
+}
+const shadowCache = {};
+function shadowSpr(rx) { // dithered oval shadow, no alpha
+  if (shadowCache[rx]) return shadowCache[rx];
+  const ry = Math.max(1.5, rx * 0.45), w = rx * 2 + 1, h = Math.ceil(ry * 2) + 1;
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d'); g.fillStyle = '#0a0506';
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const dx = (x + 0.5 - w / 2) / rx, dy = (y + 0.5 - h / 2) / ry;
+    if (dx * dx + dy * dy <= 1 && ((x + y) & 1)) g.fillRect(x, y, 1, 1);
+  }
+  return (shadowCache[rx] = c);
+}
+function webSpr() {
+  if (webSpr.c) return webSpr.c;
+  const c = document.createElement('canvas'); c.width = c.height = 24;
+  const g = c.getContext('2d'); g.fillStyle = '#d8d0e0';
+  for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4 + 0.2; for (let r = 1; r < 11; r++) g.fillRect(Math.round(12 + Math.cos(a) * r), Math.round(12 + Math.sin(a) * r), 1, 1); }
+  for (const rr of [4, 7.5, 10.5]) for (let a = 0; a < Math.PI * 2; a += 0.6 / rr) if (hash(Math.round(a * 10), rr, 3) > 0.25) g.fillRect(Math.round(12 + Math.cos(a) * rr), Math.round(12 + Math.sin(a) * rr), 1, 1);
+  return (webSpr.c = c);
+}
+
+// ---- Items: 20, each drawn, each one a plain bonus -------------------------------------
+const ITEMS = {
+  split: { name: 'Acide divisé', desc: 'Ton acide part en trois jets.', icon: () => [E(0, -2, 2.2, 2.6, 'acid'), E(-3.6, 2.2, 1.6, 2.2, 'acid', 0.6), E(3.6, 2.2, 1.6, 2.2, 'acid', -0.6)] },
+  concentrated: { name: 'Acide concentré', desc: '+60% de dégâts. Gros jets.', icon: () => [E(0, -3.4, 1.4, 1.8, 'acid'), E(0, 1, 3.8, 4.2, 'acid'), E(-0.9, 0.2, 1.2, 1.4, '#f4ffd0')] },
+  gland: { name: 'Glande rapide', desc: 'Tu craches 50% plus vite.', icon: () => [L(-5.5, -2.5, -2, -2.5, '#eaffb0', 0.5), L(-6, 0.5, -2.5, 0.5, '#eaffb0', 0.5), L(-5.5, 3.5, -2, 3.5, '#eaffb0', 0.5), E(2, 0.5, 3, 3.4, 'acid'), E(3.2, -2.6, 1.2, 1.4, 'acid')] },
+  bounce: { name: 'Acide rebondissant', desc: "L'acide rebondit deux fois sur les murs.", icon: () => [L(-4, 4.5, -1.5, -3, '#b8ff3c', 0.55, 1), L(-1.5, -3, 1.5, 3.5, '#b8ff3c', 0.55, 1), L(1.5, 3.5, 4, -2, '#b8ff3c', 0.55, 1), E(4.2, -3, 1.8, 1.8, 'acid'), E(-4.5, 4.5, 1.2, 1.0, 'rock')] },
+  pierce: { name: 'Acide perforant', desc: "L'acide traverse jusqu'à 3 ennemis.", icon: () => [E(0, 0, 6, 1.6, 'acid', -0.7), E(3.6, -3.2, 1.0, 1.0, '#f4ffd0'), L(-5, 2, -2, 5, '#5fb82a', 0.5)] },
+  homing: { name: 'Acide chercheur', desc: "L'acide se courbe vers ta cible.", icon: () => [E(-4.4, 3.2, 0.7, 0.7, 'acid'), E(-3, 0.6, 0.9, 0.9, 'acid'), E(-0.8, -1.2, 1.1, 1.1, 'acid'), E(2.6, -1.4, 2.3, 2.3, 'acid'), L(4.5, 2.5, 5.5, 2.5, '#ff5a4a', 0.5), L(5.5, 2.5, 5.5, 1.5, '#ff5a4a', 0.5)] },
+  corrode: { name: 'Acide qui ronge', desc: "L'acide fond les armures : la cible prend +50% de dégâts pendant 3 s.", icon: () => [E(-2.6, -2.6, 3, 2.2, 'beetle', 0.5), L(-4, -1, -1.5, -3.5, '#101838', 0.5), E(0, -2.6, 1.3, 1.6, 'purple'), E(1.2, 1.6, 3, 3.4, 'purple')] },
+  puddle: { name: 'Flaque acide', desc: 'Chaque impact laisse une flaque qui brûle.', icon: () => [E(0, 2.6, 5.8, 2.6, 'acid'), E(-2.2, 2, 0.9, 0.8, '#f4ffd0'), E(2.4, 3, 0.7, 0.6, '#f4ffd0'), E(1, -3, 1.4, 1.8, 'acid')] },
+  wings: { name: 'Ailes de reine', desc: '+15% de vitesse, dash rechargé 2 fois plus vite.', icon: () => [E(-2.6, 0, 1.9, 5.6, 'wing', 0.35), E(2.6, 0, 1.9, 5.6, 'wing', -0.35), L(-2.6, -4, -2.2, 4, '#7890a8', 0.4), L(2.6, -4, 2.2, 4, '#7890a8', 0.4)] },
+  carapace: { name: 'Carapace', desc: '+1 coeur, et toute ta vie revient.', icon: () => [E(0, 0, 4.6, 5.8, 'shell'), L(0, -5, 0, 5, '#2a1810', 0.5), L(-3.6, -1, 3.6, -1, '#2a1810', 0.45), L(-3.4, 2.4, 3.4, 2.4, '#2a1810', 0.45)] },
+  mandibles: { name: 'Mandibules de reine', desc: 'Ton dash déchiquette les ennemis traversés.', icon: () => [E(-2.8, 0, 1.6, 5, 'termhead', -0.35), E(2.8, 0, 1.6, 5, 'termhead', 0.35), L(-1.6, -3, -0.6, -2.4, '#fff6da', 0.5), L(1.6, -3, 0.6, -2.4, '#fff6da', 0.5)] },
+  antennae: { name: 'Antennes', desc: "Révèle l'étage et sa salle secrète.", icon: () => [L(-1, 5, -2.5, 0, '#2a1410', 0.6), L(-2.5, 0, -4.5, -4.2, '#2a1410', 0.6), L(1, 5, 2.5, 0, '#2a1410', 0.6), L(2.5, 0, 4.5, -4.2, '#2a1410', 0.6), E(-4.6, -4.6, 1.4, 1.4, 'gold'), E(4.6, -4.6, 1.4, 1.4, 'gold')] },
+  war: { name: 'Phéromone de guerre', desc: 'Tes ouvrières font +50% de dégâts.', icon: () => [E(-2.4, 1.4, 3, 2.4, 'heart'), E(2.4, 0.8, 3, 2.6, 'heart'), E(0, -2.4, 2.8, 2.4, 'heart'), L(-1.5, 0, 1.5, 0, '#ffe0e0', 0.5)] },
+  speedph: { name: 'Phéromone de vitesse', desc: 'Tes ouvrières courent et mordent plus vite.', icon: () => [L(-6, -1, -3.5, -1, '#fff0a0', 0.5), L(-6, 2, -3.5, 2, '#fff0a0', 0.5), E(0, 1.4, 3, 2.4, 'honey'), E(3, 0, 2.6, 2.4, 'honey'), E(1.4, -2.4, 2.4, 2.0, 'honey')] },
+  encircle: { name: "Phéromone d'encerclement", desc: "Ta cible est ralentie quand l'essaim l'attaque.", icon: () => { const P = [E(0, 0, 1.8, 1.8, 'pale')]; for (let k = 0; k < 6; k++) P.push(E(Math.cos(k * Math.PI / 3) * 4.3, Math.sin(k * Math.PI / 3) * 4.3, 1.3, 1.3, 'blue')); return P; } },
+  guard: { name: 'Phéromone de garde', desc: 'Les ouvrières près de toi bloquent les tirs.', icon: () => [E(0, 0, 4.6, 5.6, 'teal'), E(0, 0.4, 2.6, 3.6, '#1f8a7a'), E(0, -0.6, 1.0, 1.4, '#c8fff4')] },
+  jelly: { name: 'Gelée royale', desc: 'Pondre coûte 3, et chaque oeuf donne des jumelles.', icon: () => [E(0, 1.8, 5.2, 3.6, 'honey'), E(0, -1.6, 3.2, 2.6, 'honey'), E(-1.6, -2.2, 1.0, 0.7, '#ffffff')] },
+  nest: { name: 'Nid de soldates', desc: 'Trois soldates te rejoignent.', icon: () => [E(0, 2.6, 5.8, 3.2, 'carrier'), E(0, 2.4, 1.6, 1.1, '#120b0c'), E(-3.2, -2, 1.3, 1.0, 'red'), E(0, -3.8, 1.3, 1.0, 'red'), E(3.2, -1.6, 1.3, 1.0, 'red')] },
+  fireeggs: { name: 'Oeufs de feu', desc: 'Une kamikaze en plus. Explosions plus grosses, repousse 2 fois plus vite.', icon: () => [E(0, 1.6, 3.2, 3.9, 'egg'), E(0, -3.4, 1.9, 2.6, 'flame'), E(0, -3, 0.8, 1.3, '#fff0a0')] },
+  honeypot: { name: 'Fourmi pot-de-miel', desc: '+1 nourriture par salle, et elle te soigne de temps en temps.', icon: () => [E(0, -4.4, 1.7, 1.5, 'carrier'), E(0, -2, 1.2, 1.0, 'carrier'), E(0, 2.4, 4, 3.7, 'honey'), E(-1.4, 1.2, 1.0, 0.8, '#ffffff')] },
+};
+const BASE_ITEMS = ['split', 'concentrated', 'gland', 'bounce', 'homing', 'wings', 'carapace', 'mandibles', 'war', 'speedph', 'encircle', 'nest'];
+const UNLOCK_HINT = { pierce: 'Bats la scolopendre', guard: 'Bats la scolopendre', corrode: 'Tue 40 ennemis en une partie', puddle: 'Bats la reine des termites', antennae: 'Ouvre une salle secrète', jelly: 'Aie 8 ouvrières en même temps', fireeggs: 'Réussis une salle de défi', honeypot: 'Achète en boutique' };
+const icon = id => spr('icon:' + id, 14, ITEMS[id].icon);
+const SAVE_KEY = 'fourmiliere.deblocages.v1';
+const unlocked = new Set(BASE_ITEMS); // déblocages gardés entre les parties (thin stand-in : ce navigateur)
+try { for (const id of JSON.parse(localStorage.getItem(SAVE_KEY) || '[]')) if (ITEMS[id]) unlocked.add(id); } catch (e) { /* no storage: unlocks last this session */ }
+function unlock(id) {
+  if (unlocked.has(id)) return;
+  unlocked.add(id); state.newUnlocks.push(id);
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify([...unlocked].filter(x => !BASE_ITEMS.includes(x)))); } catch (e) { /* session only */ }
+  banner('Objet débloqué', ITEMS[id].name + ' (prochaines parties)', COL.teal);
+  sfx.unlock(); events.push('unlock:' + id);
+}
+
+// ---- Rooms: 17 x 9 tiles of 16 px, hand-made layouts --------------------------------------
+const OX = 56, OY = 56; // inside of the room, on screen (the walls start at 40, 40)
+const DOORS = { n: { x: 136, y: -8, tx: 9, ty: 0 }, s: { x: 136, y: 152, tx: 9, ty: 10 }, w: { x: -8, y: 72, tx: 0, ty: 5 }, e: { x: 280, y: 72, tx: 18, ty: 5 } };
+const DIRV = { n: [0, -1], s: [0, 1], w: [-1, 0], e: [1, 0] };
+const OPP = { n: 's', s: 'n', w: 'e', e: 'w' };
+const ENTRY = { n: { x: 136, y: 10 }, s: { x: 136, y: 134 }, w: { x: 10, y: 72 }, e: { x: 262, y: 72 } };
+const FLOOR_NAME = { 1: 'Étage 1 - Les racines', 2: 'Étage 2 - Les galeries humides' };
+const MAPICON = { treasure: '#ffd66b', shop: '#b8ff3c', boss: '#ff4a3a', challenge: '#c070ff', secret: '#4fe0c0' };
+const FRAMECOL = { normal: ['#7a6a80', '#55485e', '#2c2434'], treasure: ['#ffe08a', '#d09a30', '#7a4a14'], shop: ['#c8f08a', '#7ab83a', '#3a6a1a'], boss: ['#ff8a6a', '#c02a1a', '#5a0e0a'], challenge: ['#e0a8ff', '#9040c8', '#4a1870'] };
+const TEMPLATES = [
+  ['.................', '.M.............M.', '...RR.......RR...', '.................', '.................', '.................', '...RR.......RR...', '.M.............M.', '.................'],
+  ['.................', '.................', '.....M.....M.....', '.......RRR.......', '......RRRRR......', '.......RRR.......', '.....M.....M.....', '.................', '.................'],
+  ['.................', '..RRRRR...RRRRR..', '.................', 'M...............M', '.................', 'M...............M', '.................', '..RRRRR...RRRRR..', '.................'],
+  ['.................', '....R.......R....', '.M......R......M.', '..R...........R..', '......R...R......', '..R...........R..', '.M......R......M.', '....R.......R....', '.................'],
+  ['RRR...........RRR', 'RR.............RR', 'R.......M.......R', '.................', '.....R.....R.....', '.................', 'R.......M.......R', 'RR.............RR', 'RRR...........RRR'],
+  ['..M.....M.....M..', '.................', 'M....R.....R....M', '.................', '........M........', '.................', 'M....R.....R....M', '.................', '..M.....M.....M..'],
+  ['.................', '.....RRR.RRR.....', '....R.......R....', '...R....M....R...', '.................', '...R.........R...', '....R.......R....', '.....RRR.RRR.....', '.................'],
+  ['.................', '.RRRRRR...RRRRRR.', '.................', '.................', '.M.............M.', '.................', '.................', '.RRRRRR...RRRRRR.', '.................'],
+];
+const SPECIAL = {
+  start: ['.................', '.M.............M.', '.................', '.................', '.................', '.................', '.................', '.M.............M.', '.................'],
+  treasure: ['.................', '.................', '......M...M......', '.................', '........T........', '.................', '......M...M......', '.................', '.................'],
+  shop: ['.................', '...K.............', '.................', '.M.............M.', '.....S..S..S.....', '.M.............M.', '.................', '.................', '.................'],
+  boss: ['M...............M', '.................', '.................', '.................', '.................', '.................', '.................', '.................', 'M...............M'],
+  challenge: ['.................', '.M.............M.', '...R.........R...', '.................', '.................', '.................', '...R.........R...', '.M.............M.', '.................'],
+  secret: ['.................', '.................', '.....M.....M.....', '.................', '........T........', '.................', '.....M.....M.....', '.................', '.................'],
+};
+function mushOf(tpl) { const m = []; tpl.forEach((row, ty) => { for (let tx = 0; tx < 17; tx++) if (row[tx] === 'M') m.push({ x: tx * 16 + 8, y: ty * 16 + 8 }); }); return m; }
+
+function takeItem(id) {
+  const pool = state.pool;
+  const i = id ? pool.indexOf(id) : Math.floor(rng() * pool.length);
+  return pool.length && i >= 0 ? pool.splice(i, 1)[0] : null;
+}
+function finishRoom(r) {
+  const tpl = SPECIAL[r.type] || TEMPLATES[Math.floor(rng() * TEMPLATES.length)];
+  r.grid = tpl; r.mush = mushOf(tpl); r.pedestals = []; r.pickups = []; r.merchant = null;
+  const shopWhat = ['heart', 'item', 'egg']; let si = 0;
+  tpl.forEach((row, ty) => {
+    for (let tx = 0; tx < 17; tx++) {
+      const ch = row[tx], x = tx * 16 + 8, y = ty * 16 + 8;
+      if (ch === 'T') {
+        const item = (r.type === 'treasure' && r.floor === 1 && state.pool.includes('split')) ? takeItem('split') : takeItem();
+        if (item) r.pedestals.push({ kind: 'item', item, x, y });
+        else for (let i = 0; i < 3; i++) r.pickups.push({ kind: 'bigfood', x: x + (i - 1) * 12, y, vx: 0, vy: 0, t: 1 });
+      } else if (ch === 'S') {
+        const what = shopWhat[si++], item = what === 'item' ? takeItem() : null;
+        if (what !== 'item' || item) r.pedestals.push({ kind: 'shop', what, item, price: tune['price_' + what], x, y, sold: false });
+      } else if (ch === 'K') r.merchant = { x, y };
+    }
+  });
+  if (r.type === 'secret') for (let i = 0; i < 3; i++) r.pickups.push({ kind: 'bigfood', x: 120 + i * 16, y: 110, vx: 0, vy: 0, t: 1 });
+  r.cleared = ['start', 'treasure', 'shop', 'secret'].includes(r.type);
+}
+function genFloor(floor) {
+  const N = floor === 1 ? tune.rooms_floor1 : tune.rooms_floor2;
+  for (let attempt = 0; attempt < 600; attempt++) {
+    const grid = new Map(), K = (x, y) => x + ',' + y, rooms = [];
+    const add = (x, y) => { const r = { gx: x, gy: y, floor, type: 'normal', doors: {}, cleared: false, visited: false, seen: false, pickups: [], pedestals: [], depth: 0, id: floor * 100 + y * 9 + x, bg: null }; grid.set(K(x, y), r); rooms.push(r); return r; };
+    const start = add(4, 4); start.type = 'start';
+    const q = [start]; let guard = 0;
+    while (rooms.length < N && guard++ < 400) {
+      const r = q.length ? q.shift() : rooms[Math.floor(rng() * rooms.length)];
+      for (const d of shuffle(['n', 's', 'w', 'e'])) {
+        if (rooms.length >= N) break;
+        const nx = r.gx + DIRV[d][0], ny = r.gy + DIRV[d][1];
+        if (nx < 0 || ny < 0 || nx > 8 || ny > 8 || grid.has(K(nx, ny)) || rng() < 0.5) continue;
+        let nb = 0; for (const dd in DIRV) if (grid.has(K(nx + DIRV[dd][0], ny + DIRV[dd][1]))) nb++;
+        if (nb > 1) continue;
+        q.push(add(nx, ny));
+      }
+    }
+    if (rooms.length < N) continue;
+    for (const r of rooms) for (const d in DIRV) { const o = grid.get(K(r.gx + DIRV[d][0], r.gy + DIRV[d][1])); if (o) r.doors[d] = o; }
+    const seen = new Set([start]), bq = [start];
+    while (bq.length) { const r = bq.shift(); for (const d in r.doors) { const o = r.doors[d]; if (!seen.has(o)) { seen.add(o); o.depth = r.depth + 1; bq.push(o); } } }
+    const dead = rooms.filter(r => r !== start && Object.keys(r.doors).length === 1).sort((a, b) => b.depth - a.depth);
+    if (dead.length < 4 || dead[0].depth < 3) continue;
+    const near = dead.slice(1).sort((a, b) => Math.abs(a.depth - 2) - Math.abs(b.depth - 2));
+    if (floor === 1 && near[0].depth > 3) continue; // the first treasure stays close to the start
+    dead[0].type = 'boss'; near[0].type = 'treasure';
+    const rest = shuffle(near.slice(1)); rest[0].type = 'shop'; rest[1].type = 'challenge';
+    const cands = []; // the secret room: an empty cell next to plain rooms
+    for (let y = 0; y < 9; y++) for (let x = 0; x < 9; x++) {
+      if (grid.has(K(x, y))) continue;
+      const hosts = [];
+      for (const d in DIRV) { const o = grid.get(K(x + DIRV[d][0], y + DIRV[d][1])); if (o && o.type === 'normal') hosts.push([d, o]); }
+      if (hosts.length) cands.push({ x, y, hosts });
+    }
+    if (!cands.length) continue;
+    cands.sort((a, b) => b.hosts.length - a.hosts.length);
+    const best = cands.filter(c => c.hosts.length === cands[0].hosts.length), c = best[Math.floor(rng() * best.length)];
+    const [dFromSecret, host] = c.hosts[Math.floor(rng() * c.hosts.length)];
+    const secret = add(c.x, c.y); secret.type = 'secret'; secret.hidden = true; secret.depth = host.depth + 1;
+    host.secretDir = OPP[dFromSecret]; host.secretRoom = secret; secret.doors[dFromSecret] = host;
+    if (floor === 1) for (const r of rooms) if (r.type === 'normal' && r.depth === 1) r.intro = true;
+    for (const r of rooms) finishRoom(r);
+    return rooms;
+  }
+  throw new Error('floor generation failed');
+}
+
+// ---- Room pictures: soil, cobbled rock walls, door frames, rocks and mushrooms ---------------
+function rockColor(x, y, salt, pal) {
+  const cs = 9, cx = Math.floor(x / cs), cy = Math.floor(y / cs);
+  let d1 = 1e9, d2 = 1e9, fx = 0, fy = 0, fid = 0;
+  for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+    const gx = cx + i, gy = cy + j;
+    const px = (gx + 0.15 + hash(gx, gy, salt) * 0.7) * cs, py = (gy + 0.15 + hash(gx, gy, salt + 1) * 0.7) * cs;
+    const d = (x - px) * (x - px) + (y - py) * (y - py);
+    if (d < d1) { d2 = d1; d1 = d; fx = px; fy = py; fid = hash(gx, gy, salt + 2); } else if (d < d2) d2 = d;
+  }
+  if (Math.sqrt(d2) - Math.sqrt(d1) < 1.1) return pal[0];
+  const s = (x - fx) + (y - fy), base = fid < 0.5 ? 2 : 3;
+  return s < -3.5 ? pal[base + 2] : s > 3.5 ? pal[1] : pal[base];
+}
+function soilColor(x, y, salt, pal) {
+  const n = hash(x >> 2, y >> 2, salt) * 0.55 + hash(x >> 3, y >> 3, salt + 9) * 0.25 + hash(x, y, salt + 3) * 0.2;
+  return n < 0.28 ? pal[0] : n < 0.48 ? pal[1] : n < 0.7 ? pal[2] : n < 0.88 ? pal[3] : pal[4];
+}
+function putPx(d, w, x, y, hex) { const c = rgb(hex), i = (y * w + x) * 4; d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; d[i + 3] = 255; }
+function doorStyle(room, d) {
+  const n = room.doors[d];
+  const t = (room.type !== 'normal' && room.type !== 'start') ? room.type : n.type;
+  return t === 'secret' ? 'secret' : FRAMECOL[t] ? t : 'normal';
+}
+function renderRoomBg(room) {
+  const c = document.createElement('canvas'); c.width = 304; c.height = 176;
+  const g = c.getContext('2d'), img = g.createImageData(304, 176), d = img.data;
+  const f = room.floor || 1, soil = SOIL[f], wall = WALL[f], salt = room.id * 13 + 7;
+  for (let y = 0; y < 176; y++) for (let x = 0; x < 304; x++) {
+    const ix = x - 16, iy = y - 16; let col;
+    if (ix >= 0 && iy >= 0 && ix < 272 && iy < 144) {
+      col = soilColor(ix, iy, salt, soil);
+      const lx = ix & 7, ly = iy & 7;
+      if (hash(ix >> 3, iy >> 3, salt + 5) < 0.05 && lx > 2 && lx < 5 && ly > 2 && ly < 5) col = ly === 4 ? soil[0] : '#8a7460';
+      if (f === 2 && hash(ix >> 4, iy >> 4, salt + 11) < 0.12) { // round puddles with a dithered rim
+        const pr = 3 + hash(ix >> 4, iy >> 4, salt + 12) * 4, pdx = (ix & 15) - 8, pdy = ((iy & 15) - 8) * 1.6, pd = Math.sqrt(pdx * pdx + pdy * pdy);
+        if (pd < pr - 1 || (pd < pr + 0.5 && ((ix + iy) & 1))) col = pd < pr - 2 && hash(ix, iy, salt + 1) < 0.12 ? '#8aa8c8' : pd < pr - 1 ? '#3a5068' : '#2c3c50';
+      }
+      if (iy < 4 && (iy < 2 || ((ix + iy) & 1))) col = soil[0]; // shadow under the walls
+      if (ix < 3 && (ix < 1 || ((ix + iy) & 1))) col = soil[0];
+    } else {
+      col = rockColor(x, y, salt, wall);
+      const edge = (iy === -1 || iy === 144) && ix >= -1 && ix <= 272 || (ix === -1 || ix === 272) && iy >= -1 && iy <= 144;
+      const rim = (iy === -2 && ix >= -2 && ix <= 273) || (ix === -2 && iy >= -2 && iy <= 145);
+      if (edge) col = wall[0]; else if (rim) col = wall[4];
+      if (f === 2 && hash(x, y >> 2, salt + 7) < 0.012) col = '#7aa0c8'; // drips on wet rock
+    }
+    putPx(d, 304, x, y, col);
+  }
+  // doors: dark tunnel, coloured frame by where it leads
+  for (const dn in room.doors) {
+    const p = DOORS[dn], st = doorStyle(room, dn), horiz = dn === 'n' || dn === 's';
+    const x0 = p.x + 16 - 8, y0 = p.y + 16 - 8;
+    for (let yy = 0; yy < 16; yy++) for (let xx = 0; xx < 16; xx++) {
+      const depth = dn === 'n' ? yy : dn === 's' ? 15 - yy : dn === 'w' ? xx : 15 - xx; // 15 = next to the room
+      const col = depth > 12 && ((xx + yy) & 1) ? soil[0] : depth > 9 ? '#140c0e' : '#080506';
+      putPx(d, 304, x0 + xx, y0 + yy, col);
+    }
+    if (st === 'secret') { // broken wall: jagged rubble edge
+      for (let k = 0; k < 16; k++) for (const side of [-1, 16]) {
+        if (hash(k, side, salt + 21) < 0.6) { const xx = horiz ? x0 + side + (side < 0 ? -1 : 0) * 0 : x0 + k, yy = horiz ? y0 + k : y0 + side; if (xx >= 0 && yy >= 0 && xx < 304 && yy < 176) putPx(d, 304, xx, yy, wall[1]); }
+      }
+      continue;
+    }
+    const fc = FRAMECOL[st];
+    for (let k = -1; k < 17; k++) for (let t = 0; t < 3; t++) {
+      const col = t === 0 ? fc[0] : t === 1 ? fc[1] : fc[2];
+      if (horiz) { putPx(d, 304, x0 - 3 + t, y0 + clamp(k, 0, 15), col); putPx(d, 304, x0 + 18 - t, y0 + clamp(k, 0, 15), col); }
+      else { putPx(d, 304, x0 + clamp(k, 0, 15), y0 - 3 + t, col); putPx(d, 304, x0 + clamp(k, 0, 15), y0 + 18 - t, col); }
+    }
+    if (st === 'boss') for (let k = 2; k < 15; k += 4) { // teeth on the boss door
+      if (horiz) { putPx(d, 304, x0, y0 + k, '#f4ecd8'); putPx(d, 304, x0 + 15, y0 + k, '#f4ecd8'); putPx(d, 304, x0 + 1, y0 + k, '#c8bca0'); putPx(d, 304, x0 + 14, y0 + k, '#c8bca0'); }
+      else { putPx(d, 304, x0 + k, y0, '#f4ecd8'); putPx(d, 304, x0 + k, y0 + 15, '#f4ecd8'); putPx(d, 304, x0 + k, y0 + 1, '#c8bca0'); putPx(d, 304, x0 + k, y0 + 14, '#c8bca0'); }
+    }
+  }
+  g.putImageData(img, 0, 0);
+  room.grid.forEach((row, ty) => {
+    for (let tx = 0; tx < 17; tx++) {
+      const ch = row[tx], x = 16 + tx * 16 + 8, y = 16 + ty * 16 + 8;
+      if (ch === 'R') { const v = hash(tx, ty, salt) < 0.5; const s = fig(f === 2 ? (v ? 'rock2a' : 'rock2b') : (v ? 'rock0' : 'rock1')); g.drawImage(s, x - 9, y - 9); }
+      else if (ch === 'M') g.drawImage(fig('mush'), x - 8, y - 9);
+    }
+  });
+  return c;
+}
+const roomBg = r => r.bg || (r.bg = renderRoomBg(r));
+let FRAME = null;
+function frameImg() { // the screen around the room: dark rock and the HUD band
+  if (FRAME) return FRAME;
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d'), img = g.createImageData(W, H), d = img.data;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    let col = rockColor(x, y, 4242, FRAMEP);
+    if (y < 40) col = y === 39 ? '#2c2028' : y === 38 ? '#060407' : ((x + y) % 2 && y > 35) ? '#100a0e' : '#0e090c';
+    putPx(d, W, x, y, col);
+  }
+  g.putImageData(img, 0, 0);
+  return (FRAME = c);
+}
+
+// ---- Collision against the room's tiles -------------------------------------------------
+function doorOpen(room, d) { return !!room.doors[d] && room.cleared; }
+function solidTile(room, tx, ty) {
+  if (tx < 0 || ty < 0 || tx > 18 || ty > 10) return true;
+  if (tx === 0 || ty === 0 || tx === 18 || ty === 10) {
+    for (const d in DOORS) if (DOORS[d].tx === tx && DOORS[d].ty === ty) return !doorOpen(room, d);
+    return true;
+  }
+  return room.grid[ty - 1][tx - 1] === 'R';
+}
+const solidAt = (room, x, y) => solidTile(room, Math.floor(x / 16) + 1, Math.floor(y / 16) + 1);
+const blocked = (room, x, y, r) => solidAt(room, x - r, y - r) || solidAt(room, x + r, y - r) || solidAt(room, x - r, y + r) || solidAt(room, x + r, y + r);
+function moveCircle(o, dx, dy, r, room) {
+  let hitW = false;
+  for (const [ax, mv] of [['x', dx], ['y', dy]]) {
+    if (!mv) continue;
+    const t = { x: o.x, y: o.y }; t[ax] += mv;
+    if (!blocked(room, t.x, t.y, r)) { o[ax] = t[ax]; continue; }
+    hitW = true; let s = Math.abs(mv); const sg = Math.sign(mv);
+    while (s > 0.25) { s /= 2; const u = { x: o.x, y: o.y }; u[ax] += sg * s; if (!blocked(room, u.x, u.y, r)) o[ax] = u[ax]; }
+  }
+  return hitW;
+}
+
+// ---- Scenes: keep only the day-one screens the brief calls for ----------------------------
+let scene, state, runIndex = 0;
+function recompute() {
+  const h = id => state.items.includes(id);
+  state.mods = {
+    split: h('split'), dmgMul: h('concentrated') ? 1.6 : 1, rateMul: h('gland') ? 0.66 : 1, bounce: h('bounce') ? 2 : 0,
+    pierce: h('pierce') ? 3 : 1, homing: h('homing'), corrode: h('corrode'), puddle: h('puddle'),
+    wings: h('wings'), speedMul: h('wings') ? 1.15 : 1, dashCdMul: h('wings') ? 0.5 : 1, dashHurt: h('mandibles'),
+    map: h('antennae'), plate: h('carapace'), workerDmgMul: h('war') ? 1.5 : 1, workerSpeedMul: h('speedph') ? 1.4 : 1,
+    workerRateMul: h('speedph') ? 0.7 : 1, encircle: h('encircle'), guard: h('guard'), jelly: h('jelly'), fireEggs: h('fireeggs'),
+  };
+}
+function reset() {
+  seed = (Number(params.get('seed')) || CONFIG.seed) + runIndex * 7919;
+  // state.gained: what this run gained or learned, the high the ending shows.
+  state = {
+    t: 0, score: 0, gained: '', seed, floor: 1, food: 0, items: [], pool: [...unlocked], newUnlocks: [], target: null,
+    workers: [], enemies: [], shots: [], eshots: [], waves: [], webs: [], puddles: [], puffs: [], flashes: [], hatching: [],
+    banners: [], hintFlags: {}, hintT: { dash: 0, poor: 0, full: 0, heart: 0 }, stats: { kills: 0, rooms: 0, maxWorkers: 0, floor: 1 },
+    trans: null, fade: null, dying: 0, winT: 0, won: false, shake: 0, boss: null, wall: null, chal: null, clickFx: null, roomLights: [],
+  };
+  state.queen = { x: 136, y: 72, r: 5, dir: -Math.PI / 2, walk: 0, hp: tune.queen_hearts * 2, maxHp: tune.queen_hearts * 2, inv: 0, dashT: 0, dashCd: 0, dashA: 0, dashHit: [], fireCd: 0 };
+  recompute();
+  for (let i = 0; i < tune.start_soldiers; i++) addWorker('soldier', 136, 86);
+  state.rooms = genFloor(1);
+  enterRoom(state.rooms.find(r => r.type === 'start'), null);
+  banner(FLOOR_NAME[1], 'Trouve et bats la reine des termites', COL.gold);
+}
+function newRun() { runIndex++; reset(); scene = 'play'; }
+function banner(title, sub, col = COL.gold) { state.banners.push({ title, sub, col, t: 0, dur: 2.6 }); }
+const bannerDur = () => state.banners.length > 1 ? 1.4 : state.banners[0].dur; // a queue moves faster
+const layCost = () => state.mods.jelly ? 3 : tune.lay_cost;
+
+// ---- The run: rooms, the swarm, enemies ---------------------------------------------------
+function enterRoom(room, side) {
+  state.room = room; room.visited = true; room.seen = true;
+  for (const d in room.doors) room.doors[d].seen = true;
+  const q = state.queen;
+  if (side) { q.x = ENTRY[side].x; q.y = ENTRY[side].y; }
+  for (const w of state.workers) { w.x = q.x + (vrng() - 0.5) * 12; w.y = q.y + (vrng() - 0.5) * 12; }
+  for (const h of state.hatching) { h.x = q.x + (vrng() - 0.5) * 10; h.y = q.y + (vrng() - 0.5) * 10; }
+  state.enemies = []; state.shots = []; state.eshots = []; state.waves = []; state.webs = []; state.puddles = [];
+  state.boss = null; state.chal = null; state.target = null;
+  state.roomLights = room.mush.map(m => ({ x: m.x, y: m.y, r: 50, i: 0.6, teal: true }));
+  state.wall = room.secretDir && !room.secretOpen ? { kind: 'wall', x: DOORS[room.secretDir].x, y: DOORS[room.secretDir].y, r: 8, hp: tune.secret_wall_hp, done: false, hitT: 0 } : null;
+  if (!room.cleared) populate(room);
+  events.push('room:' + room.type);
+}
+function populate(room) {
+  if (room.type === 'normal') {
+    if (room.intro) for (let i = 0; i < 2; i++) { const p = freeSpot(room, 72); spawnEnemy('termite', p.x, p.y); }
+    else spawnBudget(roomBudget(room));
+    if (!state.enemies.length) room.cleared = true;
+  } else if (room.type === 'boss') {
+    if (state.floor === 1) spawnCentipede(); else spawnTQueen();
+    banner(state.boss.name, state.floor === 1 ? 'Gardienne des racines' : 'Elle a détruit ta colonie', COL.red); sfx.boss();
+  } else if (room.type === 'challenge') {
+    state.chal = { wave: 0, wait: 0 }; spawnBudget(chalBudget(0)); banner('Salle de défi', 'Survis à 3 vagues', COL.purple);
+  }
+}
+const roomBudget = r => state.floor === 2 ? Math.min(tune.budget_max2, tune.budget_floor2 + tune.budget_per_room * r.depth) : Math.min(tune.budget_max1, tune.budget_start + tune.budget_per_room * r.depth);
+const chalBudget = w => [6, 8, 10][w] + (state.floor === 2 ? 4 : 0);
+function freeSpot(room, minDist) {
+  for (let i = 0; i < 80; i++) {
+    const tx = 1 + Math.floor(rng() * 15), ty = 1 + Math.floor(rng() * 7);
+    if (room.grid[ty][tx] === 'R') continue;
+    const x = tx * 16 + 8, y = ty * 16 + 8;
+    if (Math.hypot(x - state.queen.x, y - state.queen.y) < minDist) continue;
+    if (state.enemies.some(e => Math.hypot(e.x - x, e.y - y) < 14)) continue;
+    return { x, y };
+  }
+  return { x: 136, y: 40 };
+}
+function spawnBudget(budget) {
+  const f2 = state.floor === 2, depth = state.room.depth;
+  const pool = f2 ? [['termite', 2, 2], ['nasute', 2, 2], ['beetle', 4, 2], ['spider', 3, 3]] : [['termite', 2, 3], ['nasute', 2, 2]].concat(depth >= 3 ? [['beetle', 4, 1]] : []);
+  let n = 0;
+  while (budget >= 2 && n < 7) {
+    const opts = pool.filter(p => p[1] <= budget); if (!opts.length) break;
+    let r = rng() * opts.reduce((s, p) => s + p[2], 0), pick = opts[0];
+    for (const p of opts) { r -= p[2]; if (r <= 0) { pick = p; break; } }
+    const sp = freeSpot(state.room, 64); spawnEnemy(pick[0], sp.x, sp.y); budget -= pick[1]; n++;
+  }
+}
+const EBASE = { termite: { r: 5, hp: 'termite_hp' }, nasute: { r: 5, hp: 'nasute_hp' }, beetle: { r: 7, hp: 'beetle_hp', armor: true }, spider: { r: 6, hp: 'spider_hp' } };
+function spawnEnemy(kind, x, y) {
+  const b = EBASE[kind], hp = tune[b.hp] * (state.floor === 2 ? tune.floor2_hp : 1);
+  const e = { kind, x, y, r: b.r, hp, maxHp: hp, dir: Math.PI / 2, walk: 0, flash: 0, st: 'walk', t: 0, cd: 0.8 + rng() * 1.2, slowT: 0, corrodeT: 0, armor: !!b.armor, spawnT: 0.5, seed: rng() * 6.28, hops: 0 };
+  state.enemies.push(e); return e;
+}
+function spawnCentipede() {
+  const hp = tune.centipede_hp;
+  const b = { kind: 'centi', boss: true, name: 'Scolopendre', x: 130, y: 28, r: 7, hp, maxHp: hp, dir: 0, walk: 0, flash: 0, st: 'roam', t: 0, cd: 3, wx: 220, wy: 100, segs: [], slowT: 0, corrodeT: 0, spawnT: 1.2, phase: 1, ringCd: 3 };
+  for (let i = 0; i < 9; i++) b.segs.push({ x: 130 - (i + 1) * 9, y: 28, dir: 0 });
+  state.enemies.push(b); state.boss = b;
+}
+function spawnTQueen() {
+  const hp = tune.termite_queen_hp;
+  state.boss = { kind: 'tqueen', boss: true, name: 'Reine des termites', x: 136, y: 34, r: 18, hp, maxHp: hp, dir: Math.PI / 2, walk: 0, flash: 0, corrodeT: 0, slowT: 0, spawnT: 1.2, t: 0, cdFan: 2, cdSpawn: 4, cdSpiral: 6, spiralT: 0, spiralA: 0, spiralAcc: 0, phase: 1 };
+  state.enemies.push(state.boss);
+}
+function addWorker(kind, x, y) {
+  if (state.workers.length >= tune.worker_cap) { state.food += 2; return; }
+  state.workers.push({ kind, x, y, dir: -Math.PI / 2, walk: 0, cd: 0, regrow: 0, heal: 0 });
+  state.stats.maxWorkers = Math.max(state.stats.maxWorkers, state.workers.length);
+  if (state.workers.length >= 8) unlock('jelly');
+}
+function pickWorkerKind() {
+  const c = k => state.workers.filter(w => w.kind === k).length;
+  const opts = [['soldier', 5], ['kamikaze', 2], ['nurse', c('nurse') < 3 ? 1.5 : 0], ['carrier', c('carrier') < 3 ? 1.5 : 0]];
+  let r = rng() * opts.reduce((s, o) => s + o[1], 0);
+  for (const o of opts) { r -= o[1]; if (r <= 0) return o[0]; }
+  return 'soldier';
+}
+function hittables() {
+  const out = [];
+  for (const e of state.enemies) {
+    if (e.dead) continue;
+    out.push({ ref: e, x: e.x, y: e.y, r: e.r });
+    if (e.kind === 'centi') for (const s of e.segs) out.push({ ref: e, x: s.x, y: s.y, r: 6 });
+  }
+  return out;
+}
+function validTarget() {
+  const t = state.target;
+  if (!t) return null;
+  if (t.kind === 'wall') return t.done ? null : t;
+  return !t.dead && state.enemies.includes(t) ? t : null;
+}
+function nearestEnemy(x, y) {
+  let best = null, bd = 1e9;
+  for (const e of state.enemies) { if (e.dead) continue; const d = Math.hypot(e.x - x, e.y - y); if (d < bd) { bd = d; best = e; } }
+  return best;
+}
+function pickAt(x, y) {
+  let best = null, bd = 10;
+  for (const h of hittables()) { const d = Math.hypot(h.x - x, h.y - y) - h.r; if (d < bd) { bd = d; best = h.ref; } }
+  if (!best && state.wall && !state.wall.done && Math.hypot(state.wall.x - x, state.wall.y - y) < 18) best = state.wall;
+  return best;
+}
+function handleClick() {
+  if (state.trans || state.fade || state.dying) return;
+  const x = mouse.x - OX, y = mouse.y - OY, p = pickAt(x, y);
+  state.clickFx = { x, y, t: 0, ok: !!p };
+  if (p) { state.target = p; state.hintFlags.targeted = true; sfx.target(); events.push('target'); }
+}
+function puff(x, y, kind, scale = 1) {
+  const n = { acid: 4, boom: 16, kill: 8, hurt: 6, heal: 6, hatch: 6, dust: 5, rubble: 10, gold: 10 }[kind] || 6, parts = [];
+  for (let i = 0; i < n; i++) parts.push({ a: vrng() * Math.PI * 2, v: (18 + vrng() * 42) * scale });
+  state.puffs.push({ x, y, kind, t: 0, max: kind === 'boom' ? 0.45 : 0.35, parts, scale });
+}
+function dropPickup(kind, x, y) {
+  const a = rng() * Math.PI * 2, v = 40 + rng() * 50;
+  state.room.pickups.push({ kind, x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: 0 });
+}
+function hurtQueen(n) {
+  const q = state.queen;
+  if (q.inv > 0 || q.dashT > 0 || state.dying || state.won) return;
+  q.hp -= n; q.inv = tune.hurt_invuln; state.shake = 0.18; sfx.hurt(); puff(q.x, q.y, 'hurt'); events.push('hurt');
+  if (!state.hintFlags.dash) { state.hintFlags.dash = true; state.hintT.dash = 4; }
+  if (q.hp <= 0) { q.hp = 0; state.dying = 1.4; sfx.die(); events.push('death'); }
+}
+function hurtEnemy(e, dmg, src) {
+  if (e.dead) return;
+  let k = 1;
+  if (e.corrodeT > 0) k *= 1.5;
+  else if (e.armor && src === 'acid') k *= tune.beetle_armor;
+  e.hp -= dmg * k; e.flash = 0.08;
+  if (src === 'worker' && state.mods.encircle) e.slowT = 0.5;
+  if (src === 'acid') sfx.hit();
+  if (e.hp <= 0) killEnemy(e);
+}
+function killEnemy(e) {
+  if (e.dead) return;
+  e.dead = true; state.stats.kills++; state.score += e.boss ? 500 : 10;
+  sfx.kill(); puff(e.x, e.y, 'kill', e.boss ? 2 : 1); events.push('kill:' + e.kind);
+  if (!e.boss && rng() < tune.food_drop) dropPickup('food', e.x, e.y);
+  if (state.stats.kills >= 40) unlock('corrode');
+  if (state.target === e) state.target = tune.auto_retarget ? nearestEnemy(e.x, e.y) : null;
+  if (state.target && state.target.dead) state.target = null;
+  if (e.boss) bossDown(e);
+}
+function bossDown(b) {
+  const room = state.room;
+  for (const e of state.enemies) if (!e.dead && !e.boss) { e.dead = true; puff(e.x, e.y, 'kill'); }
+  state.target = null; state.boss = null; state.shake = 0.5; sfx.boom();
+  if (b.segs) for (const s of b.segs) puff(s.x, s.y, 'boom', 0.6);
+  state.flashes.push({ x: b.x, y: b.y, r: 120, t: 0, max: 0.6 });
+  if (state.floor === 1) {
+    unlock('pierce'); unlock('guard');
+    room.trapdoor = true;
+    const item = takeItem(); if (item) room.pedestals.push({ kind: 'item', item, x: 136, y: 40 });
+    banner('Scolopendre vaincue', 'Une trappe mène plus bas', COL.gold);
+    clearRoom(room);
+  } else {
+    unlock('puddle'); state.won = true; state.winT = 2.4; sfx.win(); room.cleared = true;
+    banner('La reine des termites est tombée', 'La colonie peut renaître', COL.gold);
+  }
+}
+function clearRoom(room) {
+  room.cleared = true; state.stats.rooms++; state.score += 25; sfx.door(); events.push('room-clear');
+  const q = state.queen;
+  if (room.type === 'normal') {
+    if (room.intro && !state.hintFlags.firstEgg) { state.hintFlags.firstEgg = true; dropPickup('egg', 136, 72); }
+    else {
+      const r = rng();
+      if (r < tune.egg_drop) dropPickup('egg', 136, 72);
+      else if (r < tune.egg_drop + tune.heart_drop && q.hp < q.maxHp) dropPickup('heart', 136, 72);
+      else if (r < 0.85) { const n = 1 + Math.floor(rng() * 3); for (let i = 0; i < n; i++) dropPickup('food', 136, 72); }
+    }
+  }
+  if (room.type === 'challenge') {
+    const item = takeItem();
+    if (item) room.pedestals.push({ kind: 'item', item, x: 136, y: 72 }); else dropPickup('bigfood', 136, 72);
+    banner('Défi réussi', 'Ton trophée t\'attend', COL.purple); unlock('fireeggs');
+  }
+  for (const w of state.workers) {
+    if (w.kind === 'carrier') for (let i = 0; i < tune.carrier_forage; i++) dropPickup('food', w.x, w.y);
+    if (w.kind === 'honeypot') { dropPickup('food', w.x, w.y); if (rng() < 0.34 && q.hp < q.maxHp) { q.hp++; puff(q.x, q.y, 'heal'); sfx.heal(); } }
+  }
+}
+function grantItem(id) {
+  const q = state.queen, it = ITEMS[id];
+  state.items.push(id); recompute(); state.score += 50;
+  banner(it.name, it.desc, COL.gold); sfx.item(); events.push('item:' + id); puff(q.x, q.y, 'gold');
+  if (id === 'carapace') { q.maxHp += 2; q.hp = q.maxHp; }
+  if (id === 'nest') for (let i = 0; i < 3; i++) addWorker('soldier', q.x, q.y);
+  if (id === 'fireeggs') addWorker('kamikaze', q.x, q.y);
+  if (id === 'honeypot') addWorker('honeypot', q.x, q.y);
+  if (id === 'antennae') for (const r of state.rooms) { r.seen = true; if (r.hidden) r.revealed = true; }
+}
+function wallHit(dmg) {
+  const w = state.wall;
+  if (!w || w.done) return;
+  w.hp -= dmg; w.hitT = 0.1; sfx.wall();
+  if (w.hp > 0) return;
+  const room = state.room, sec = room.secretRoom;
+  w.done = true; room.secretOpen = true; room.doors[room.secretDir] = sec; sec.hidden = false; sec.seen = true;
+  room.bg = null; state.target = null; state.shake = 0.3; sfx.boom();
+  for (let i = 0; i < 3; i++) puff(w.x, w.y, 'rubble');
+  unlock('antennae'); events.push('secret');
+  banner('Passage secret', 'Une cachette derrière le mur', COL.teal);
+}
+function explode(w) {
+  const m = state.mods, q = state.queen, R = tune.kamikaze_radius * (m.fireEggs ? 1.5 : 1), dmg = tune.kamikaze_damage * (m.fireEggs ? 1.5 : 1) * m.workerDmgMul;
+  const done = new Set();
+  for (const h of hittables()) if (!done.has(h.ref) && Math.hypot(h.x - w.x, h.y - w.y) < R + h.r) { done.add(h.ref); hurtEnemy(h.ref, dmg, 'worker'); }
+  if (state.wall && !state.wall.done && Math.hypot(state.wall.x - w.x, state.wall.y - w.y) < R + 10) wallHit(tune.secret_wall_hp);
+  puff(w.x, w.y, 'boom', R / 26); state.flashes.push({ x: w.x, y: w.y, r: R + 24, t: 0, max: 0.3 });
+  state.shake = Math.max(state.shake, 0.15); sfx.boom(); events.push('boom');
+  w.regrow = tune.kamikaze_regrow * (m.fireEggs ? 0.5 : 1); w.x = q.x; w.y = q.y;
+}
+function fireShot(x, y, a, speed, kind) {
+  state.eshots.push({ x: x + Math.cos(a) * 6, y: y + Math.sin(a) * 6, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, r: 3, life: 5, kind });
+}
+function layEgg() {
+  const q = state.queen, cost = layCost();
+  if (state.workers.length + state.hatching.length >= tune.worker_cap) { state.hintT.full = 1.6; sfx.denied(); return; }
+  if (state.food < cost) { state.hintT.poor = 1.6; sfx.denied(); return; }
+  state.food -= cost; state.hintFlags.laid = true;
+  state.hatching.push({ x: q.x - Math.cos(q.dir) * 9, y: q.y - Math.sin(q.dir) * 9, t: 0, twins: state.mods.jelly });
+  sfx.lay(); events.push('lay');
+}
+
+function updateQueen(dt) {
+  const q = state.queen, m = state.mods, room = state.room;
+  const mx = (down.has('KeyD') || down.has('ArrowRight') ? 1 : 0) - (down.has('KeyA') || down.has('ArrowLeft') ? 1 : 0);
+  const my = (down.has('KeyS') || down.has('ArrowDown') ? 1 : 0) - (down.has('KeyW') || down.has('ArrowUp') ? 1 : 0);
+  let sp = tune.queen_speed * m.speedMul;
+  if (state.webs.some(w => Math.hypot(w.x - q.x, w.y - q.y) < w.r)) sp *= tune.web_slow;
+  let vx = 0, vy = 0;
+  if (mx || my) { const l = Math.hypot(mx, my); vx = mx / l * sp; vy = my / l * sp; }
+  if (pressed('Space') && q.dashCd <= 0) {
+    q.dashT = tune.dash_time; q.dashCd = tune.dash_cooldown * m.dashCdMul; q.dashA = (mx || my) ? Math.atan2(vy, vx) : q.dir; q.dashHit = [];
+    sfx.dash(); puff(q.x, q.y, 'dust'); events.push('dash');
+  }
+  if (q.dashT > 0) {
+    q.dashT -= dt; vx = Math.cos(q.dashA) * tune.dash_speed; vy = Math.sin(q.dashA) * tune.dash_speed;
+    if (m.dashHurt) for (const h of hittables()) if (!q.dashHit.includes(h.ref) && Math.hypot(h.x - q.x, h.y - q.y) < h.r + 7) { q.dashHit.push(h.ref); hurtEnemy(h.ref, 3 * tune.acid_damage * m.dmgMul, 'worker'); puff(h.x, h.y, 'kill'); }
+  }
+  q.dashCd -= dt; q.inv -= dt;
+  // doors pull the queen gently into line, so she never snags on a corner
+  if (vy < 0 && q.y < 14 && Math.abs(q.x - 136) < 12 && doorOpen(room, 'n')) q.x += clamp(136 - q.x, -70 * dt, 70 * dt);
+  if (vy > 0 && q.y > 130 && Math.abs(q.x - 136) < 12 && doorOpen(room, 's')) q.x += clamp(136 - q.x, -70 * dt, 70 * dt);
+  if (vx < 0 && q.x < 14 && Math.abs(q.y - 72) < 12 && doorOpen(room, 'w')) q.y += clamp(72 - q.y, -70 * dt, 70 * dt);
+  if (vx > 0 && q.x > 258 && Math.abs(q.y - 72) < 12 && doorOpen(room, 'e')) q.y += clamp(72 - q.y, -70 * dt, 70 * dt);
+  moveCircle(q, vx * dt, vy * dt, q.r, room);
+  const speed = Math.hypot(vx, vy);
+  if (speed > 1) { q.dir = Math.atan2(vy, vx); q.walk += speed * dt / 6; }
+  // through a door: slide to the next room
+  const exits = { n: q.y < -5, s: q.y > 149, w: q.x < -5, e: q.x > 277 };
+  for (const d in exits) if (exits[d] && doorOpen(room, d)) { state.trans = { from: room, to: room.doors[d], d, t: 0 }; events.push('door:' + d); return; }
+  // acid on the target
+  q.fireCd -= dt;
+  const tgt = validTarget();
+  if (tgt && q.fireCd <= 0) {
+    q.fireCd = tune.acid_interval * m.rateMul;
+    const a = Math.atan2(tgt.y - q.y, tgt.x - q.x);
+    if (speed <= 1) q.dir = a;
+    for (const da of m.split ? [-0.21, 0, 0.21] : [0]) {
+      state.shots.push({ x: q.x + Math.cos(a) * 7, y: q.y + Math.sin(a) * 7, vx: Math.cos(a + da) * tune.acid_speed, vy: Math.sin(a + da) * tune.acid_speed, dmg: tune.acid_damage * m.dmgMul, life: tune.acid_life, bounce: m.bounce, pierce: m.pierce, hit: [] });
+    }
+    sfx.spit();
+  }
+}
+function updateWorkers(dt) {
+  const q = state.queen, m = state.mods, tgt = validTarget(), fighting = state.enemies.length > 0;
+  let n = 0;
+  for (const w of state.workers) {
+    w.cd -= dt; w.bite = Math.max(0, (w.bite || 0) - dt);
+    let gx, gy, sp = tune.worker_speed * m.workerSpeedMul;
+    if (w.regrow > 0) { // the kamikaze grows back as a larva on the queen's back
+      w.regrow -= dt; gx = q.x - Math.cos(q.dir) * 6; gy = q.y - Math.sin(q.dir) * 6;
+      w.x += (gx - w.x) * Math.min(1, dt * 10); w.y += (gy - w.y) * Math.min(1, dt * 10);
+      if (w.regrow <= 0) { puff(w.x, w.y, 'hatch'); sfx.hatch(); }
+      continue;
+    }
+    const attacker = w.kind === 'soldier' || w.kind === 'kamikaze';
+    w.atk = attacker && !!tgt;
+    if (w.atk) {
+      const dT = Math.hypot(tgt.x - w.x, tgt.y - w.y);
+      if (w.kind === 'kamikaze') {
+        gx = tgt.x; gy = tgt.y; sp *= 1.3;
+        if (dT < tgt.r + 3) { explode(w); continue; }
+      } else {
+        const a = state.t * 2.2 + state.workers.indexOf(w) * 1.7, rr = tgt.r + 4;
+        gx = tgt.x + Math.cos(a) * rr; gy = tgt.y + Math.sin(a) * rr;
+        if (dT < tgt.r + 8 && w.cd <= 0) {
+          w.cd = tune.soldier_bite * m.workerRateMul; w.bite = 0.12;
+          const dmg = tune.soldier_damage * m.workerDmgMul;
+          if (tgt.kind === 'wall') wallHit(dmg); else hurtEnemy(tgt, dmg, 'worker');
+        }
+      }
+    } else { // a V behind the queen
+      const off = [0, -0.6, 0.6, -1.1, 1.1, -1.5, 1.5][n % 7], a = q.dir + Math.PI + off, r = 13 + Math.floor(n / 7) * 8 + (n % 2) * 2;
+      gx = q.x + Math.cos(a) * r; gy = q.y + Math.sin(a) * r; n++;
+    }
+    const dx = gx - w.x, dy = gy - w.y, d = Math.hypot(dx, dy);
+    if (d > 0.6) { const v = Math.min(sp, d * 6); w.x += dx / d * v * dt; w.y += dy / d * v * dt; w.dir = Math.atan2(dy, dx); w.walk += v * dt / 4; }
+    else if (w.atk) w.dir = Math.atan2(tgt.y - w.y, tgt.x - w.x);
+    else w.dir = q.dir;
+    if ((w.kind === 'nurse') && fighting) {
+      w.heal += dt;
+      if (w.heal >= tune.nurse_heal_every) { w.heal = 0; if (q.hp < q.maxHp) { q.hp++; puff(q.x, q.y, 'heal'); sfx.heal(); } }
+    }
+  }
+}
+function updateEnemy(e, dt) {
+  const q = state.queen, room = state.room;
+  e.flash = Math.max(0, e.flash - dt); e.corrodeT -= dt; e.slowT -= dt;
+  if (e.spawnT > 0) { e.spawnT -= dt; return; }
+  const slow = (e.slowT > 0 ? 0.6 : 1) * (state.floor === 2 ? tune.floor2_speed : 1);
+  const dx = q.x - e.x, dy = q.y - e.y, dq = Math.hypot(dx, dy) || 1, aq = Math.atan2(dy, dx);
+  e.cd -= dt; e.shake = false;
+  let vx = 0, vy = 0;
+  if (e.kind === 'termite') { // walks in, winds up, charges in a straight line
+    if (e.st === 'walk') {
+      const a = aq + Math.sin(state.t * 2.3 + e.seed) * 0.7;
+      vx = Math.cos(a) * tune.termite_speed * slow; vy = Math.sin(a) * tune.termite_speed * slow;
+      if (dq < 110 && e.cd <= 0) { e.st = 'wind'; e.t = 0.45; e.ca = aq; }
+    } else if (e.st === 'wind') { e.t -= dt; e.dir = e.ca; e.shake = true; if (e.t <= 0) { e.st = 'charge'; e.t = 0.55; } }
+    else { e.t -= dt; vx = Math.cos(e.ca) * tune.termite_charge * slow; vy = Math.sin(e.ca) * tune.termite_charge * slow; if (e.t <= 0) { e.st = 'walk'; e.cd = 1.6 + rng() * 0.8; } }
+  } else if (e.kind === 'nasute') { // keeps its distance and spits glue
+    const want = dq < 75 ? -1 : dq > 115 ? 1 : 0, side = Math.sin(state.t * 0.9 + e.seed) > 0 ? 1 : -1;
+    const a = want === 0 ? aq + side * Math.PI / 2 : want > 0 ? aq : aq + Math.PI;
+    vx = Math.cos(a) * 30 * slow; vy = Math.sin(a) * 30 * slow;
+    e.aim = e.cd < 0.4;
+    if (e.cd <= 0) { for (const da of state.floor === 2 ? [-0.28, 0, 0.28] : [0]) fireShot(e.x, e.y, aq + da, tune.glue_speed, 'glue'); sfx.glue(); e.cd = tune.nasute_fire * (0.8 + rng() * 0.4); }
+  } else if (e.kind === 'beetle') { // armoured; rears up and slams a shockwave
+    if (e.st === 'walk') { vx = Math.cos(aq) * 18 * slow; vy = Math.sin(aq) * 18 * slow; if (e.cd <= 0) { e.st = 'rear'; e.t = 0.55; } }
+    else { e.t -= dt; e.shake = true; if (e.t <= 0) { state.waves.push({ x: e.x, y: e.y, r: 4, max: 56, hit: false }); sfx.slam(); state.shake = Math.max(state.shake, 0.12); e.st = 'walk'; e.cd = tune.beetle_slam * (0.85 + rng() * 0.3); } }
+  } else if (e.kind === 'spider') { // hops around the queen and leaves sticky webs
+    if (e.st !== 'hop') {
+      e.t -= dt;
+      if (e.t <= 0) { const a = rng() * Math.PI * 2, r = 22 + rng() * 40; e.hx = clamp(q.x + Math.cos(a) * r, 10, 262); e.hy = clamp(q.y + Math.sin(a) * r, 10, 134); e.st = 'hop'; e.t = 0.8; }
+    } else {
+      e.t -= dt; const hx = e.hx - e.x, hy = e.hy - e.y, hd = Math.hypot(hx, hy);
+      if (hd < 4 || e.t <= 0) { e.st = 'pause'; e.t = 0.45 + rng() * 0.4; if (++e.hops % 2 === 0) state.webs.push({ x: e.x, y: e.y, r: 11, life: tune.web_life }); }
+      else { vx = hx / hd * tune.spider_hop * slow; vy = hy / hd * tune.spider_hop * slow; }
+    }
+  }
+  if (vx || vy) {
+    const hitW = moveCircle(e, vx * dt, vy * dt, e.r, room);
+    e.dir = e.kind === 'nasute' ? aq : Math.atan2(vy, vx); e.walk += Math.hypot(vx, vy) * dt / 5;
+    if (hitW && e.st === 'charge') { e.st = 'walk'; e.cd = 1.4 + rng() * 0.6; puff(e.x, e.y, 'dust'); }
+    if (hitW && e.st === 'hop') e.t = 0;
+  } else if (e.kind === 'nasute' || e.kind === 'beetle') e.dir = aq;
+  if (dq < e.r + q.r - 1) hurtQueen(tune.enemy_contact);
+}
+function updateCenti(b, dt) {
+  const q = state.queen;
+  b.flash = Math.max(0, b.flash - dt); b.corrodeT -= dt; b.slowT -= dt;
+  if (b.spawnT > 0) { b.spawnT -= dt; return; }
+  b.phase = b.hp < b.maxHp * 0.5 ? 2 : 1;
+  const aq = Math.atan2(q.y - b.y, q.x - b.x);
+  let sp;
+  if (b.st === 'roam') {
+    b.t += dt;
+    if (b.t > 2.4 || Math.hypot(b.wx - b.x, b.wy - b.y) < 16) { b.wx = 24 + rng() * 224; b.wy = 20 + rng() * 104; b.t = 0; }
+    b.dir += clamp(angDiff(b.dir, Math.atan2(b.wy - b.y, b.wx - b.x)), -2.6 * dt, 2.6 * dt);
+    sp = b.phase === 2 ? 72 : 55;
+    b.cd -= dt; if (b.cd <= 0) { b.st = 'wind'; b.t = 0.55; }
+  } else if (b.st === 'wind') {
+    b.t -= dt; b.dir += clamp(angDiff(b.dir, aq), -6 * dt, 6 * dt); sp = 14;
+    if (b.t <= 0) { b.st = 'lunge'; b.t = 0.85; b.dir = aq; }
+  } else { b.t -= dt; sp = 140; if (b.t <= 0) { b.st = 'roam'; b.t = 0; b.cd = b.phase === 2 ? 2.8 : 4; } }
+  sp *= b.slowT > 0 ? 0.7 : 1;
+  let nx = b.x + Math.cos(b.dir) * sp * dt, ny = b.y + Math.sin(b.dir) * sp * dt;
+  if (nx < 8 || nx > 264) { b.dir = Math.PI - b.dir; nx = clamp(nx, 8, 264); }
+  if (ny < 8 || ny > 136) { b.dir = -b.dir; ny = clamp(ny, 8, 136); }
+  b.x = nx; b.y = ny; b.walk += sp * dt / 5;
+  let prev = b;
+  for (const s of b.segs) { const dx = prev.x - s.x, dy = prev.y - s.y, d = Math.hypot(dx, dy) || 1; if (d > 9) { s.x = prev.x - dx / d * 9; s.y = prev.y - dy / d * 9; } s.dir = Math.atan2(dy, dx); prev = s; }
+  if (b.phase === 2) { b.ringCd -= dt; if (b.ringCd <= 0) { b.ringCd = 3.2; for (let i = 0; i < 8; i++) fireShot(b.x, b.y, i * Math.PI / 4 + b.dir, 60, 'venom'); sfx.glue(); } }
+  if (Math.hypot(q.x - b.x, q.y - b.y) < b.r + q.r) hurtQueen(1);
+  for (const s of b.segs) if (Math.hypot(q.x - s.x, q.y - s.y) < 5 + q.r) hurtQueen(1);
+}
+function updateTQueen(b, dt) {
+  const q = state.queen;
+  b.flash = Math.max(0, b.flash - dt); b.corrodeT -= dt; b.slowT -= dt;
+  if (b.spawnT > 0) { b.spawnT -= dt; return; }
+  b.t += dt; b.walk += dt * 2;
+  b.phase = b.hp < b.maxHp * 0.25 ? 3 : b.hp < b.maxHp * 0.6 ? 2 : 1;
+  if (b.phase < 3) { const tx = 136 + Math.sin(b.t * 0.45) * 72; b.x += clamp(tx - b.x, -30 * dt, 30 * dt); b.y += clamp(34 - b.y, -20 * dt, 20 * dt); }
+  else { const a = Math.atan2(q.y - b.y, q.x - b.x); b.x = clamp(b.x + Math.cos(a) * 14 * dt, 24, 248); b.y = clamp(b.y + Math.sin(a) * 14 * dt, 24, 110); }
+  const aq = Math.atan2(q.y - b.y, q.x - b.x);
+  b.cdFan -= dt;
+  if (b.cdFan <= 0) { for (let i = -2; i <= 2; i++) fireShot(b.x, b.y + 10, aq + i * 0.24, tune.glue_speed, 'glue'); b.cdFan = b.phase === 3 ? 1.6 : 2.4; sfx.glue(); }
+  b.cdSpawn -= dt;
+  if (b.cdSpawn <= 0) {
+    b.cdSpawn = 7;
+    if (state.enemies.filter(e => !e.boss && !e.dead).length < 4) {
+      spawnEnemy('termite', clamp(b.x - 26, 12, 260), b.y + 22).spawnT = 0.6;
+      if (b.phase >= 2) spawnEnemy('nasute', clamp(b.x + 26, 12, 260), b.y + 22).spawnT = 0.6;
+    }
+  }
+  if (b.phase >= 2) { b.cdSpiral -= dt; if (b.cdSpiral <= 0 && b.spiralT <= 0) { b.spiralT = 3; b.cdSpiral = 9; } }
+  if (b.spiralT > 0) {
+    b.spiralT -= dt; b.spiralAcc += dt;
+    while (b.spiralAcc >= 0.14) { b.spiralAcc -= 0.14; b.spiralA += 0.45; fireShot(b.x, b.y, b.spiralA, 55, 'glue'); fireShot(b.x, b.y, b.spiralA + Math.PI, 55, 'glue'); }
+  }
+  if (Math.hypot(q.x - b.x, q.y - b.y) < b.r + q.r) hurtQueen(1);
+}
+function separate() {
+  const es = state.enemies;
+  for (let i = 0; i < es.length; i++) for (let j = i + 1; j < es.length; j++) {
+    const a = es[i], b = es[j]; if (a.boss || b.boss) continue;
+    const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy), m = a.r + b.r;
+    if (d > 0.01 && d < m) { const p = (m - d) / 2, nx = dx / d, ny = dy / d; moveCircle(a, -nx * p, -ny * p, a.r, state.room); moveCircle(b, nx * p, ny * p, b.r, state.room); }
+  }
+}
+function updateShots(dt) {
+  const room = state.room, m = state.mods, tgt = validTarget();
+  for (let i = state.shots.length - 1; i >= 0; i--) {
+    const s = state.shots[i]; s.life -= dt;
+    if (m.homing && tgt) {
+      const want = Math.atan2(tgt.y - s.y, tgt.x - s.x), cur = Math.atan2(s.vy, s.vx), sp = Math.hypot(s.vx, s.vy);
+      const a = cur + clamp(angDiff(cur, want), -4 * dt, 4 * dt); s.vx = Math.cos(a) * sp; s.vy = Math.sin(a) * sp;
+    }
+    let nx = s.x + s.vx * dt, ny = s.y + s.vy * dt, dead = s.life <= 0;
+    if (!dead && state.wall && !state.wall.done && Math.hypot(nx - state.wall.x, ny - state.wall.y) < 10) { wallHit(s.dmg); dead = true; }
+    if (!dead && solidAt(room, nx, s.y)) { if (s.bounce > 0) { s.vx = -s.vx; s.bounce--; nx = s.x; } else dead = true; }
+    if (!dead && solidAt(room, s.x, ny)) { if (s.bounce > 0) { s.vy = -s.vy; s.bounce--; ny = s.y; } else dead = true; }
+    if (!dead) { s.x = nx; s.y = ny; }
+    if (!dead) for (const h of hittables()) {
+      if (s.hit.includes(h.ref) || Math.hypot(h.x - s.x, h.y - s.y) > h.r + 2) continue;
+      s.hit.push(h.ref); hurtEnemy(h.ref, s.dmg, 'acid');
+      if (m.corrode) h.ref.corrodeT = 3;
+      if (--s.pierce <= 0) { dead = true; break; }
+    }
+    if (dead) {
+      puff(s.x, s.y, 'acid');
+      if (m.puddle) state.puddles.push({ x: s.x, y: s.y, r: 8, life: 2 });
+      state.shots.splice(i, 1);
+    }
+  }
+}
+function updateEShots(dt) {
+  const room = state.room, q = state.queen;
+  for (let i = state.eshots.length - 1; i >= 0; i--) {
+    const s = state.eshots[i]; s.life -= dt; s.x += s.vx * dt; s.y += s.vy * dt;
+    let dead = s.life <= 0 || solidAt(room, s.x, s.y);
+    if (!dead && state.mods.guard) for (const w of state.workers) if (!w.atk && !w.regrow && Math.hypot(w.x - s.x, w.y - s.y) < 6) { dead = true; w.bite = 0.15; puff(s.x, s.y, 'heal'); break; }
+    if (!dead && Math.hypot(q.x - s.x, q.y - s.y) < s.r + q.r - 1) { hurtQueen(tune.enemy_contact); dead = q.inv > 0 || q.dashT <= 0; }
+    if (dead) { if (s.life > 0) puff(s.x, s.y, 'dust'); state.eshots.splice(i, 1); }
+  }
+  for (let i = state.waves.length - 1; i >= 0; i--) {
+    const w = state.waves[i]; w.r += 95 * dt;
+    const dq = Math.hypot(q.x - w.x, q.y - w.y);
+    if (!w.hit && Math.abs(dq - w.r) < 4) { w.hit = true; hurtQueen(tune.enemy_contact); }
+    if (w.r > w.max) state.waves.splice(i, 1);
+  }
+}
+function updateFloorFx(dt) {
+  for (let i = state.webs.length - 1; i >= 0; i--) if ((state.webs[i].life -= dt) <= 0) state.webs.splice(i, 1);
+  for (let i = state.puddles.length - 1; i >= 0; i--) {
+    const p = state.puddles[i]; p.life -= dt;
+    for (const h of hittables()) if (Math.hypot(h.x - p.x, h.y - p.y) < p.r + h.r) hurtEnemy(h.ref, 1.5 * state.mods.dmgMul * dt, 'puddle');
+    if (p.life <= 0) state.puddles.splice(i, 1);
+  }
+}
+function updatePickups(dt) {
+  const q = state.queen, room = state.room;
+  for (let i = room.pickups.length - 1; i >= 0; i--) {
+    const p = room.pickups[i]; p.t += dt;
+    if (p.t < 0.45) { p.x = clamp(p.x + p.vx * dt, 4, 268); p.y = clamp(p.y + p.vy * dt, 4, 140); p.vx *= 0.9; p.vy *= 0.9; continue; }
+    if (p.kind === 'heart' && q.hp >= q.maxHp) continue; // a heart waits on the floor until you need it
+    const dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy) || 1, v = Math.min(170, 60 + (p.t - 0.45) * 260);
+    p.x += dx / d * v * dt; p.y += dy / d * v * dt;
+    if (d < 7) {
+      room.pickups.splice(i, 1); sfx.pickup(); events.push('pickup:' + p.kind);
+      if (p.kind === 'food') state.food += 1;
+      else if (p.kind === 'bigfood') state.food += 3;
+      else if (p.kind === 'heart') { q.hp = Math.min(q.maxHp, q.hp + 2); puff(q.x, q.y, 'heal'); }
+      else if (p.kind === 'egg') state.hatching.push({ x: q.x, y: q.y, t: 0, twins: state.mods.jelly });
+    }
+  }
+}
+function updatePedestals() {
+  const q = state.queen, room = state.room;
+  for (let i = room.pedestals.length - 1; i >= 0; i--) {
+    const p = room.pedestals[i];
+    if (Math.hypot(q.x - p.x, q.y - p.y) > 9) continue;
+    if (p.kind === 'item') { room.pedestals.splice(i, 1); grantItem(p.item); continue; }
+    if (p.sold) continue;
+    if (p.what === 'heart' && q.hp >= q.maxHp) { state.hintT.heart = 1.2; continue; }
+    if (state.food < p.price) { if (!p.deniedT || state.t - p.deniedT > 1.5) { p.deniedT = state.t; sfx.denied(); state.hintT.poor = 1.6; } continue; }
+    state.food -= p.price; p.sold = true; sfx.buy(); events.push('buy:' + p.what);
+    if (p.what === 'item') grantItem(p.item);
+    else if (p.what === 'egg') state.hatching.push({ x: q.x, y: q.y, t: 0, twins: state.mods.jelly });
+    else { q.hp = Math.min(q.maxHp, q.hp + 2); puff(q.x, q.y, 'heal'); }
+    unlock('honeypot');
+  }
+}
+function updateHatching(dt) {
+  for (let i = state.hatching.length - 1; i >= 0; i--) {
+    const h = state.hatching[i]; h.t += dt;
+    if (h.t < tune.hatch_time) continue;
+    state.hatching.splice(i, 1);
+    addWorker(pickWorkerKind(), h.x, h.y);
+    if (h.twins) addWorker(pickWorkerKind(), h.x + 4, h.y);
+    puff(h.x, h.y, 'hatch'); sfx.hatch(); events.push('hatch');
+  }
+}
+function checkClear(dt) {
+  const room = state.room;
+  if (room.cleared || state.dying || state.enemies.length || room.type === 'boss') return;
+  if (room.type === 'challenge' && state.chal && state.chal.wave < 2) {
+    state.chal.wait += dt;
+    if (state.chal.wait > 0.9) { state.chal.wave++; state.chal.wait = 0; spawnBudget(chalBudget(state.chal.wave)); banner('Vague ' + (state.chal.wave + 1) + ' / 3', '', COL.purple); }
+    return;
+  }
+  clearRoom(room);
+}
+function descend() {
+  state.floor = 2; state.stats.floor = 2; state.rooms = genFloor(2);
+  state.queen.x = 136; state.queen.y = 72;
+  enterRoom(state.rooms.find(r => r.type === 'start'), null);
+  banner(FLOOR_NAME[2], 'Les termites t\'attendent', COL.gold);
+}
+function tickTimers(dt) {
+  const b = state.banners[0];
+  if (b && (b.t += dt) > bannerDur()) state.banners.shift();
+  state.shake = Math.max(0, state.shake - dt);
+  for (const k in state.hintT) state.hintT[k] = Math.max(0, state.hintT[k] - dt);
+  if (state.clickFx && (state.clickFx.t += dt) > 0.3) state.clickFx = null;
+  for (let i = state.flashes.length - 1; i >= 0; i--) if ((state.flashes[i].t += dt) > state.flashes[i].max) state.flashes.splice(i, 1);
+  if (state.wall) state.wall.hitT = Math.max(0, state.wall.hitT - dt);
+}
+function updatePuffs(dt) { for (let i = state.puffs.length - 1; i >= 0; i--) if ((state.puffs[i].t += dt) > state.puffs[i].max) state.puffs.splice(i, 1); }
+function updatePlay(dt) {
+  state.t += dt;
+  tickTimers(dt);
+  if (state.fade) {
+    state.fade.t += dt;
+    if (state.fade.t >= 0.6 && !state.fade.done) { state.fade.done = true; descend(); }
+    if (state.fade.t >= 1.2) state.fade = null;
+    return;
+  }
+  if (state.trans) { state.trans.t += dt / 0.35; if (state.trans.t >= 1) { const tr = state.trans; state.trans = null; enterRoom(tr.to, OPP[tr.d]); } return; }
+  if (state.dying > 0) { state.dying -= dt; updatePuffs(dt); if (state.dying <= 0) { state.gained = 'La reine est tombée'; scene = 'over'; events.push('over'); } return; }
+  if (state.winT > 0) { state.winT -= dt; updatePuffs(dt); if (state.winT <= 0) { state.gained = 'Victoire ! La colonie renaît'; scene = 'results'; events.push('win'); } return; }
+  if (mouse.clicked) handleClick();
+  if (pressed('KeyE')) layEgg();
+  updateQueen(dt);
+  if (state.trans) return;
+  updateWorkers(dt);
+  for (const e of state.enemies) { if (e.dead) continue; if (e.kind === 'centi') updateCenti(e, dt); else if (e.kind === 'tqueen') updateTQueen(e, dt); else updateEnemy(e, dt); }
+  separate();
+  updateShots(dt); updateEShots(dt); updateFloorFx(dt); updatePickups(dt); updatePedestals(); updateHatching(dt); updatePuffs(dt);
+  state.enemies = state.enemies.filter(e => !e.dead);
+  if (state.target && state.target.kind !== 'wall' && !state.enemies.includes(state.target)) state.target = null;
+  checkClear(dt);
+  if (state.room.trapdoor && Math.hypot(state.queen.x - 136, state.queen.y - 96) < 8) { state.fade = { t: 0, done: false }; sfx.fall(); events.push('descend'); }
+}
+
+// ---- Light: dithered pools around the mushrooms and the queen, in a dark room ---------------
+const LW = 304, LH = 176, LBUF = new Float32Array(LW * LH), TBUF = new Float32Array(LW * LH);
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map(v => (v + 0.5) / 16);
+const LEVEL = [0.28, 0.46, 0.64, 0.82, 1.0];
+function addLight(x, y, rad, inten, teal) {
+  const x0 = Math.max(0, Math.floor(x - rad)), x1 = Math.min(LW - 1, Math.ceil(x + rad));
+  const y0 = Math.max(0, Math.floor(y - rad)), y1 = Math.min(LH - 1, Math.ceil(y + rad)), r2 = rad * rad;
+  for (let yy = y0; yy <= y1; yy++) for (let xx = x0; xx <= x1; xx++) {
+    const dx = xx - x, dy = yy - y, d2 = dx * dx + dy * dy;
+    if (d2 >= r2) continue;
+    const v = inten * (1 - d2 / r2), i = yy * LW + xx;
+    LBUF[i] += v; if (teal) TBUF[i] += v;
+  }
+}
+function applyLight(lights) {
+  LBUF.fill(0); TBUF.fill(0);
+  for (const l of lights) addLight(l.x + 16, l.y + 16, l.r, l.i, l.teal);
+  const img = ctx.getImageData(40, 40, LW, LH), d = img.data, amb = tune.ambient_light;
+  for (let y = 0; y < LH; y++) for (let x = 0; x < LW; x++) {
+    const i = y * LW + x, lv = amb + LBUF[i];
+    let idx = Math.floor(lv * 4 + BAYER[(y & 3) * 4 + (x & 3)] - 0.5);
+    idx = idx < 0 ? 0 : idx > 4 ? 4 : idx;
+    const f = LEVEL[idx], j = i * 4;
+    if (idx >= 2 && TBUF[i] > LBUF[i] * 0.55) { d[j] = d[j] * f * 0.8; d[j + 1] = d[j + 1] * f; d[j + 2] = d[j + 2] * f * 1.1 + 8; }
+    else { d[j] = d[j] * f; d[j + 1] = d[j + 1] * f * 0.97; d[j + 2] = d[j + 2] * f * 0.9; }
+  }
+  ctx.putImageData(img, 40, 40);
+}
+function collectLights(sx, sy) {
+  const q = state.queen, out = [];
+  for (const l of state.roomLights) out.push({ x: l.x + sx, y: l.y + sy, r: l.r, i: l.i * (0.9 + 0.1 * Math.sin(state.t * 2.7 + l.x)), teal: true });
+  out.push({ x: q.x + sx, y: q.y + sy, r: tune.queen_light, i: 0.62, teal: false });
+  for (const p of state.room.pedestals) out.push({ x: p.x + sx, y: p.y + sy, r: 30, i: 0.4, teal: true });
+  for (const f of state.flashes) out.push({ x: f.x + sx, y: f.y + sy, r: f.r, i: 0.9 * (1 - f.t / f.max), teal: false });
+  return out;
+}
+
+// ---- Drawing -----------------------------------------------------------------------------
+let DPAT = null;
+function dpat(k) { // dither patterns: k of 4 pixels in a 2x2 cell are dark
+  if (!DPAT) {
+    DPAT = [1, 2, 3].map(n => { const c = document.createElement('canvas'); c.width = c.height = 2; const g = c.getContext('2d'); g.fillStyle = '#050304'; [[0, 0], [1, 1], [1, 0]].slice(0, n).forEach(([x, y]) => g.fillRect(x, y, 1, 1)); return ctx.createPattern(c, 'repeat'); });
+  }
+  return DPAT[k - 1];
+}
+function shade(x, y, w, h, k = 2) { ctx.fillStyle = k >= 4 ? '#050304' : dpat(k); ctx.fillRect(x, y, w, h); }
+function panel(x, y, w, h, edge = COL.edge) {
+  ctx.fillStyle = COL.out; ctx.fillRect(x - 1, y - 1, w + 2, h + 2);
+  ctx.fillStyle = COL.panel; ctx.fillRect(x, y, w, h);
+  ctx.fillStyle = edge; ctx.fillRect(x, y, w, 1); ctx.fillRect(x, y + h - 1, w, 1); ctx.fillRect(x, y, 1, h); ctx.fillRect(x + w - 1, y, 1, h);
+  ctx.fillStyle = COL.panel; ctx.fillRect(x, y, 1, 1); ctx.fillRect(x + w - 1, y, 1, 1); ctx.fillRect(x, y + h - 1, 1, 1); ctx.fillRect(x + w - 1, y + h - 1, 1, 1);
+}
+const PUFFCOL = { acid: ['#eaffb0', '#b8ff3c', '#5fb82a'], kill: ['#f2e6cc', '#c0a880', '#7a6448'], boom: ['#fff0a0', '#ff9a2a', '#c0401a'], hurt: ['#ffc0b0', '#ff5a4a', '#a02020'], heal: ['#eaffe0', '#9be08a', '#4a8a4a'], hatch: ['#ffffff', '#efe8d4', '#b8ad92'], dust: ['#a89480', '#7a6a5a', '#4a3e34'], rubble: ['#6a5d72', '#463c4e', '#2a2230'], gold: ['#fff4c0', '#ffd66b', '#c08a2a'] };
+function drawPuffs(X, Y) {
+  for (const p of state.puffs) {
+    const k = p.t / p.max, cols = PUFFCOL[p.kind] || PUFFCOL.dust, col = cols[k < 0.33 ? 0 : k < 0.66 ? 1 : 2], sz = k < 0.5 ? 2 : 1;
+    ctx.fillStyle = col;
+    for (const pt of p.parts) { const r = pt.v * p.t * (p.kind === 'boom' ? 1.6 : 1); ctx.fillRect(Math.round(X + p.x + Math.cos(pt.a) * r), Math.round(Y + p.y + Math.sin(pt.a) * r), sz, sz); }
+    if (p.kind === 'boom') { const R = 26 * p.scale * k; for (let a = 0; a < Math.PI * 2; a += 1 / Math.max(4, R)) if (((a * 10) | 0) % 2) ctx.fillRect(Math.round(X + p.x + Math.cos(a) * R), Math.round(Y + p.y + Math.sin(a) * R), 1, 1); }
+  }
+}
+function drawReticle(x, y, r, col) {
+  r = Math.round(r); x = Math.round(x); y = Math.round(y);
+  for (const [c, off] of [[COL.out, 1], [col, 0]]) {
+    ctx.fillStyle = c;
+    for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      const cx = x + sx * r + off, cy = y + sy * r + off;
+      ctx.fillRect(sx < 0 ? cx : cx - 2, cy, 3, 1); ctx.fillRect(cx, sy < 0 ? cy : cy - 2, 1, 3);
+    }
+  }
+}
+function drawEnemy(e, X, Y) {
+  const blink = (e.shake || e.aim) && Math.floor(state.t * 14) % 2 === 0;
+  if (e.spawnT > 0 && Math.floor(state.t * 20) % 2) return;
+  const jx = e.shake ? (Math.floor(state.t * 30) % 2 ? 1 : -1) : 0, fl = e.flash > 0 || blink, fr = Math.floor(e.walk) % 2;
+  if (e.kind === 'centi') {
+    for (let i = e.segs.length - 1; i >= 0; i--) { const s = e.segs[i]; ctx.drawImage(shadowSpr(5), Math.round(X + s.x - 5), Math.round(Y + s.y + 2)); blit(fig('centiSeg', dir8(s.dir), (fr + i) % 2, fl), X + s.x, Y + s.y); }
+    ctx.drawImage(shadowSpr(6), Math.round(X + e.x - 6), Math.round(Y + e.y + 2));
+    blit(fig('centiHead', dir8(e.dir), fr, fl || (e.st === 'wind' && Math.floor(state.t * 14) % 2 === 0)), X + e.x, Y + e.y);
+    return;
+  }
+  if (e.kind === 'tqueen') {
+    ctx.drawImage(shadowSpr(20), Math.round(X + e.x - 20), Math.round(Y + e.y + 8));
+    blit(fig('tqueen', 2, Math.floor(e.walk) % 2, fl), X + e.x, Y + e.y);
+    return;
+  }
+  ctx.drawImage(shadowSpr(e.r + 1), Math.round(X + e.x - e.r - 1), Math.round(Y + e.y + e.r - 3));
+  blit(fig(e.kind, dir8(e.dir), fr, fl), X + e.x + jx, Y + e.y);
+}
+function drawWorld(room, sx, sy) {
+  const X = OX + sx, Y = OY + sy, q = state.queen;
+  ctx.drawImage(roomBg(room), 40 + sx, 40 + sy);
+  for (const d in room.doors) if (!doorOpen(room, d)) blit(fig('plug'), X + DOORS[d].x, Y + DOORS[d].y);
+  const w = state.wall;
+  if (w && !w.done) { // a cracked, hollow-sounding wall
+    const j = w.hitT > 0 ? 1 : 0, cx = Math.round(X + w.x + j), cy = Math.round(Y + w.y);
+    const pts = [[0, 0], [1, 1], [1, 2], [2, 3], [3, 3], [-1, 1], [-2, 1], [-3, 2], [-4, 2], [0, -1], [1, -2], [2, -2], [3, -3], [-1, -2], [-1, -3], [-2, -4], [2, 0], [3, 1], [4, 1], [-2, 4], [-1, 3]];
+    const broken = 1 - w.hp / tune.secret_wall_hp;
+    ctx.fillStyle = '#07050a'; for (const [px, py] of pts) ctx.fillRect(cx + px, cy + py, 1, 1);
+    if (broken > 0.3) for (const [px, py] of pts) ctx.fillRect(cx + px * 2, cy + py * 2, 1, 1);
+    ctx.fillStyle = '#6a5d72'; for (const [px, py] of pts.slice(0, 6)) ctx.fillRect(cx + px + 1, cy + py, 1, 1);
+    const ix = room.secretDir === 'w' ? 4 : room.secretDir === 'e' ? -4 : 0, iy = room.secretDir === 'n' ? 13 : room.secretDir === 's' ? -13 : 0;
+    ctx.fillStyle = '#5a4c50'; for (const [px, py] of [[-3, 0], [2, 1], [0, -1]]) ctx.fillRect(Math.round(X + w.x + ix * 3 + px * 2), Math.round(Y + w.y + iy + py * 2), 2, 1);
+  }
+  if (room.trapdoor) blit(fig('trap'), X + 136, Y + 96);
+  for (const wb of state.webs) blit(webSpr(), X + wb.x, Y + wb.y);
+  for (const p of room.pedestals) blit(fig('pedestal'), X + p.x, Y + p.y + 2);
+  if (room.merchant) blit(fig('merchant', 2, Math.floor(state.t * 1.5) % 2), X + room.merchant.x, Y + room.merchant.y);
+  for (const p of room.pickups) {
+    const z = p.t < 0.45 ? Math.round(Math.sin(p.t / 0.45 * Math.PI) * 5) : 0;
+    ctx.drawImage(shadowSpr(3), Math.round(X + p.x - 3), Math.round(Y + p.y + 2));
+    const s = p.kind === 'heart' ? heartSpr(2) : fig(p.kind === 'egg' ? 'egg' : p.kind);
+    blit(s, X + p.x, Y + p.y - z - (p.kind === 'heart' ? 0 : Math.round(Math.sin(state.t * 4 + p.x) * 0.6)));
+  }
+  for (const h of state.hatching) { const wob = Math.floor(h.t * 12) % 2 && h.t > tune.hatch_time * 0.6 ? 1 : 0; blit(fig('egg', 2, 0, h.t > tune.hatch_time - 0.15), X + h.x + wob, Y + h.y); }
+  const list = [];
+  for (const e of state.enemies) list.push({ y: e.y + (e.kind === 'tqueen' ? -30 : 0), f: () => drawEnemy(e, X, Y) });
+  for (const wk of state.workers) list.push({ y: wk.y, f: () => {
+    if (wk.regrow > 0) { blit(fig('larva', dir8(q.dir)), X + wk.x, Y + wk.y); return; }
+    ctx.drawImage(shadowSpr(5), Math.round(X + wk.x - 5), Math.round(Y + wk.y + 2));
+    blit(fig(wk.kind, dir8(wk.dir), Math.floor(wk.walk) % 2, wk.bite > 0), X + wk.x, Y + wk.y);
+  } });
+  list.push({ y: q.y, f: () => {
+    if (q.inv > 0 && Math.floor(state.t * 12) % 2 && !state.dying) return;
+    ctx.drawImage(shadowSpr(8), Math.round(X + q.x - 8), Math.round(Y + q.y + 3));
+    const flash = state.dying > 0 && Math.floor(state.t * 16) % 2 === 0;
+    blit(queenSprite(dir8(state.dying > 0 ? q.dir + state.t * 8 : q.dir), Math.floor(q.walk) % 2, flash), X + q.x, Y + q.y);
+  } });
+  list.sort((a, b) => a.y - b.y).forEach(o => o.f());
+}
+function drawEmissive(sx, sy) { // drawn after the light: acid, threats and treasure always read
+  const X = OX + sx, Y = OY + sy, room = state.room, m = state.mods;
+  ctx.save(); ctx.beginPath(); ctx.rect(40, 40, 304, 176); ctx.clip();
+  for (const p of state.puddles) {
+    const r = Math.round(p.r * Math.min(1, p.life * 2));
+    for (let yy = -r; yy <= r; yy++) for (let xx = -r; xx <= r; xx++) if ((xx * xx) / (r * r) + (yy * yy * 4) / (r * r) <= 1 && ((xx + yy) & 1)) { ctx.fillStyle = (xx + yy * 3) % 5 === 0 ? '#eaffb0' : '#6fd12a'; ctx.fillRect(Math.round(X + p.x + xx), Math.round(Y + p.y + yy), 1, 1); }
+  }
+  for (const l of state.roomLights) if (Math.sin(state.t * 3 + l.x * 0.7) > 0.6) { ctx.fillStyle = '#e8fff8'; ctx.fillRect(Math.round(X + l.x - 1 + Math.sin(state.t + l.y) * 2), Math.round(Y + l.y - 6), 1, 1); }
+  for (const s of state.shots) {
+    const x = Math.round(X + s.x), y = Math.round(Y + s.y), big = m.dmgMul > 1;
+    ctx.fillStyle = COL.out; ctx.fillRect(x - 2, y - 1, 5, 3); ctx.fillRect(x - 1, y - 2, 3, 5);
+    ctx.fillStyle = m.corrode ? '#a04ad8' : '#5fb82a'; ctx.fillRect(x - 1, y - 1, 3, 3);
+    ctx.fillStyle = m.corrode ? '#e0a8ff' : '#b8ff3c'; ctx.fillRect(x - 1, y, 3, 1); ctx.fillRect(x, y - 1, 1, 3);
+    ctx.fillStyle = '#f4ffd0'; ctx.fillRect(x, y, 1, 1);
+    if (big) { ctx.fillStyle = '#b8ff3c'; ctx.fillRect(x - 2, y, 1, 1); ctx.fillRect(x + 2, y, 1, 1); ctx.fillRect(x, y - 2, 1, 1); ctx.fillRect(x, y + 2, 1, 1); }
+    if (m.homing) { ctx.fillStyle = '#5fb82a'; ctx.fillRect(Math.round(x - s.vx * 0.03), Math.round(y - s.vy * 0.03), 1, 1); }
+  }
+  for (const s of state.eshots) {
+    const x = Math.round(X + s.x), y = Math.round(Y + s.y), venom = s.kind === 'venom';
+    ctx.fillStyle = COL.out; ctx.fillRect(x - 2, y - 3, 5, 7); ctx.fillRect(x - 3, y - 2, 7, 5);
+    ctx.fillStyle = venom ? '#8a3ab8' : '#c8b070'; ctx.fillRect(x - 2, y - 2, 5, 5);
+    ctx.fillStyle = venom ? '#d08aff' : '#f4e6b0'; ctx.fillRect(x - 1, y - 2, 3, 4); ctx.fillRect(x - 2, y - 1, 5, 2);
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(x - 1, y - 1, 1, 1);
+  }
+  for (const w of state.waves) {
+    ctx.fillStyle = '#a8c8ff';
+    for (let a = 0; a < Math.PI * 2; a += 0.8 / w.r) ctx.fillRect(Math.round(X + w.x + Math.cos(a) * w.r), Math.round(Y + w.y + Math.sin(a) * w.r * 0.8), 1, 1);
+  }
+  drawPuffs(X, Y);
+  for (const p of room.pedestals) { // items float and glow above their stone
+    const bob = Math.round(Math.sin(state.t * 3 + p.x) * 1.5), sold = p.sold;
+    if (sold) continue;
+    const ic = p.kind === 'item' || p.what === 'item' ? icon(p.item) : p.what === 'egg' ? fig('egg') : heartSpr(2);
+    blit(ic, X + p.x, Y + p.y - 9 + bob);
+    if (p.kind === 'shop') { const t = String(p.price); blit(fig('food'), X + p.x - tw(t) / 2 - 4, Y + p.y + 11); text(t, X + p.x + 2, Y + p.y + 8, 1, state.food >= p.price ? COL.ui : COL.dim, 'center'); }
+    if (Math.hypot(state.queen.x - p.x, state.queen.y - p.y) < 32 && (p.kind === 'item' || p.what === 'item')) {
+      const name = ITEMS[p.item].name, half = tw(name) / 2;
+      text(name, clamp(X + p.x, 42 + half, 342 - half), Y + p.y - 26, 1, COL.gold, 'center');
+    }
+  }
+  const tgt = validTarget();
+  if (tgt) drawReticle(X + tgt.x, Y + tgt.y, tgt.r + 4 + (Math.floor(state.t * 6) % 2), tgt.kind === 'wall' ? COL.teal : Math.floor(state.t * 4) % 2 ? COL.red : COL.gold);
+  if (state.clickFx) { const c = state.clickFx; drawReticle(X + c.x, Y + c.y, 2 + c.t * 14, c.ok ? COL.gold : COL.dim); }
+  ctx.restore();
+}
+function drawHUD() {
+  const q = state.queen, m = state.mods;
+  const hearts = Math.ceil(q.maxHp / 2);
+  for (let i = 0; i < hearts; i++) ctx.drawImage(heartSpr(clamp(q.hp - i * 2, 0, 2)), 5 + (i % 8) * 9, 4 + Math.floor(i / 8) * 9);
+  blit(fig('bigfood'), 10, 22); text(String(state.food), 17, 19);
+  blit(fig('soldier', 6), 44, 22); text(state.workers.length + '/' + tune.worker_cap, 52, 19);
+  const ready = q.dashCd <= 0, k = ready ? 1 : 1 - q.dashCd / (tune.dash_cooldown * m.dashCdMul);
+  ctx.fillStyle = COL.out; ctx.fillRect(88, 20, 24, 5); ctx.fillStyle = '#2a1e26'; ctx.fillRect(89, 21, 22, 3);
+  ctx.fillStyle = ready ? COL.gold : '#9c7a3a'; ctx.fillRect(89, 21, Math.round(22 * clamp(k, 0, 1)), 3);
+  const cost = layCost(), can = state.food >= cost && state.workers.length + state.hatching.length < tune.worker_cap;
+  text('E : pondre (' + cost + ')', 5, 30, 1, can ? COL.green : '#5c5048');
+  state.items.forEach((id, i) => ctx.drawImage(icon(id), 118 + (i % 16) * 13, 2 + Math.floor(i / 16) * 13));
+  if (!state.items.length) text('Objets : aucun', 118, 8, 1, '#5c5048');
+  text(FLOOR_NAME[state.floor], 118, 31, 1, COL.dim);
+  // minimap
+  const x0 = 334, y0 = 3, w = 47, h = 34, cur = state.room;
+  ctx.fillStyle = COL.out; ctx.fillRect(x0 - 1, y0 - 1, w + 2, h + 2); ctx.fillStyle = '#0a0709'; ctx.fillRect(x0, y0, w, h);
+  ctx.save(); ctx.beginPath(); ctx.rect(x0 + 1, y0 + 1, w - 2, h - 2); ctx.clip();
+  const cx = x0 + 21, cy = y0 + 15;
+  for (const r of state.rooms) {
+    if (r.hidden && !r.revealed) continue;
+    if (!r.visited && !r.seen && !m.map) continue;
+    const rx = cx + (r.gx - cur.gx) * 6, ry = cy + (r.gy - cur.gy) * 5;
+    ctx.fillStyle = r === cur ? COL.ui : r.visited ? '#7a6a5a' : '#3a2e34'; ctx.fillRect(rx, ry, 5, 4);
+    if (MAPICON[r.type] && r !== cur) { ctx.fillStyle = MAPICON[r.type]; ctx.fillRect(rx + 1, ry + 1, 3, 2); }
+  }
+  ctx.restore();
+}
+function hintText() {
+  const room = state.room, q = state.queen;
+  if (!state.hintFlags.targeted && state.enemies.length && room.type !== 'boss') return 'Clique sur un ennemi : la reine crache, l\'essaim attaque';
+  if (state.hintT.dash > 0) return 'Espace : dash pour esquiver';
+  if (state.hintT.full > 0) return 'Ton essaim est au complet';
+  if (state.hintT.poor > 0) return 'Pas assez de nourriture';
+  if (state.hintT.heart > 0) return 'Tu es déjà en pleine forme';
+  if (!state.hintFlags.laid && state.food >= layCost() && state.workers.length < tune.worker_cap) return 'E : pondre un oeuf (' + layCost() + ' nourriture)';
+  if (state.wall && !state.wall.done && dist(q, state.wall) < 60) return 'Ce mur sonne creux... clique dessus';
+  return '';
+}
+function drawOverlays() {
+  const b = state.boss;
+  if (b && !b.dead) {
+    const w = 200, x = 92, y = 210, k = clamp(b.hp / b.maxHp, 0, 1);
+    text(b.name, W / 2, 201, 1, COL.red, 'center');
+    ctx.fillStyle = COL.out; ctx.fillRect(x - 1, y - 1, w + 2, 6); ctx.fillStyle = '#3a1418'; ctx.fillRect(x, y, w, 4);
+    ctx.fillStyle = '#e03a3a'; ctx.fillRect(x, y, Math.round(w * k), 4); ctx.fillStyle = '#ff9a9a'; ctx.fillRect(x, y, Math.round(w * k), 1);
+  }
+  const bn = state.banners[0];
+  if (bn && !state.trans) {
+    const lines = bn.sub ? wrap(bn.sub, 52) : [], ww = Math.max(tw(bn.title, 2), ...lines.map(l => tw(l))) + 16, hh = 22 + lines.length * 9;
+    const x = Math.round(W / 2 - ww / 2), y = 48 + (bn.t < 0.15 ? Math.round((0.15 - bn.t) * -60) : 0);
+    panel(x, y, ww, hh, bn.col);
+    text(bn.title, W / 2, y + 5, 2, bn.col, 'center');
+    lines.forEach((l, i) => text(l, W / 2, y + 22 + i * 9, 1, COL.ui, 'center'));
+  }
+  const hint = !b && hintText();
+  if (hint && !state.trans) { const ww = tw(hint) + 10; shade(Math.round(W / 2 - ww / 2), 197, ww, 13, 3); text(hint, W / 2, 200, 1, COL.ui, 'center'); }
+  if (state.fade) { const k = state.fade.t < 0.6 ? state.fade.t / 0.6 : (1.2 - state.fade.t) / 0.6; const lv = Math.round(clamp(k, 0, 1) * 4); if (lv) shade(40, 40, 304, 176, lv); }
+}
+function drawPlay() {
+  ctx.drawImage(frameImg(), 0, 0);
+  const sh = state.shake > 0, sx = sh ? Math.round((vrng() - 0.5) * 3) : 0, sy = sh ? Math.round((vrng() - 0.5) * 3) : 0;
+  ctx.save(); ctx.beginPath(); ctx.rect(40, 40, 304, 176); ctx.clip();
+  if (state.trans) {
+    const tr = state.trans, p = tr.t < 0.5 ? 2 * tr.t * tr.t : 1 - 2 * (1 - tr.t) * (1 - tr.t), v = DIRV[tr.d];
+    const dx = -v[0] * 304 * p, dy = -v[1] * 176 * p;
+    ctx.drawImage(roomBg(tr.from), Math.round(40 + dx), Math.round(40 + dy));
+    ctx.drawImage(roomBg(tr.to), Math.round(40 + dx + v[0] * 304), Math.round(40 + dy + v[1] * 176));
+  } else drawWorld(state.room, sx, sy);
+  ctx.restore();
+  applyLight(state.trans ? [] : collectLights(sx, sy));
+  if (!state.trans) drawEmissive(sx, sy);
+  drawHUD();
+  drawOverlays();
+}
+function drawCursor() {
+  if (mouse.x < 0 || mouse.y < 0) return;
+  const x = Math.round(mouse.x), y = Math.round(mouse.y);
+  const hov = scene === 'play' && state && !state.trans && pickAt(mouse.x - OX, mouse.y - OY);
+  const c = hov ? COL.red : COL.ui;
+  for (const [col, o] of [[COL.out, 1], [c, 0]]) {
+    ctx.fillStyle = col;
+    ctx.fillRect(x - 4 + o, y + o, 3, 1); ctx.fillRect(x + 2 + o, y + o, 3, 1); ctx.fillRect(x + o, y - 4 + o, 1, 3); ctx.fillRect(x + o, y + 2 + o, 1, 3);
+  }
+  if (hov) { ctx.fillStyle = COL.red; ctx.fillRect(x, y, 1, 1); }
+}
+const TITLE_ROOM = { id: 777, floor: 1, type: 'start', doors: { w: { type: 'normal' }, e: { type: 'normal' } }, grid: SPECIAL.start, mush: mushOf(SPECIAL.start), bg: null };
+const CONTROLS = ['ZQSD / WASD : bouger', 'Clic sur un ennemi : le cibler', 'Espace : dash', 'E : pondre un oeuf', 'P : pause    M : muet'];
+function drawProcession(t, X, Y) { // the queen and her swarm cross the title room
+  const lead = ((t * 34) % 420) - 60, kinds = ['soldier', 'soldier', 'nurse', 'kamikaze', 'carrier'];
+  kinds.forEach((k, i) => { const x = lead - 18 - i * 13, y = 72 + Math.sin(t * 3 + i) * 3; blit(fig(k, 0, Math.floor(t * 8 + i) % 2), X + x, Y + y); });
+  blit(queenSprite(0, Math.floor(t * 6) % 2, false), X + lead, Y + 72);
+  return lead;
+}
+function overPanel(title, col, lines, foot) {
+  shade(0, 0, W, H, 2);
+  const w = 280, h = 40 + lines.length * 10 + 14, x = Math.round(W / 2 - w / 2), y = Math.round(H / 2 - h / 2) + 10;
+  panel(x, y, w, h, col);
+  text(title, W / 2, y + 8, 2, col, 'center');
+  lines.forEach((l, i) => text(l[0], W / 2, y + 30 + i * 10, 1, l[1] || COL.ui, 'center'));
+  if (Math.floor(state.t * 2) % 2 === 0 || scene !== 'play') text(foot, W / 2, y + h - 12, 1, COL.gold, 'center');
+}
+function runLines() {
+  const s = state.stats, out = [
+    ['Étage ' + state.floor + ' · ' + s.rooms + (s.rooms > 1 ? ' salles · ' : ' salle · ') + s.kills + (s.kills > 1 ? ' ennemis' : ' ennemi')],
+    ['Essaim max : ' + s.maxWorkers + ' ouvrières · ' + state.items.length + ' objets'],
+    ['Graine de la partie : ' + state.seed, COL.dim],
+  ];
+  for (const id of state.newUnlocks) out.push(['Débloqué : ' + ITEMS[id].name, COL.teal]);
+  const next = Object.keys(UNLOCK_HINT).filter(id => !unlocked.has(id)).slice(0, 2);
+  for (const id of next) out.push(['À débloquer : ' + UNLOCK_HINT[id].toLowerCase(), COL.dim]);
+  return out;
+}
+const scenes = {
+  figures: {
+    update(dt) { state.t += dt; },
+    draw() {
+      ctx.drawImage(frameImg(), 0, 0); shade(0, 0, W, H, 1);
+      text('Les figures de la fourmilière', W / 2, 10, 1, COL.gold, 'center');
+      const row1 = [['Reine', () => queenSprite(6, 0, false)], ['Soldate', () => fig('soldier', 6)], ['Soigneuse', () => fig('nurse', 6)], ['Kamikaze', () => fig('kamikaze', 6)], ['Porteuse', () => fig('carrier', 6)], ['Pot-de-|miel', () => fig('honeypot', 6)], ['Larve', () => fig('larva', 6)]];
+      row1.forEach(([n, s], i) => { const x = 30 + i * 54; blit(s(), x, 52); n.split('|').forEach((l, j) => text(l, x, 68 + j * 9, 1, COL.ui, 'center')); });
+      const row2 = [['Termite|ouvrière', 'termite', 36, 6], ['Termite|nasute', 'nasute', 92, 6], ['Scarabée|blindé', 'beetle', 148, 6], ['Araignée', 'spider', 204, 6], ['Cloporte|marchand', 'merchant', 260, 2]];
+      row2.forEach(([n, k, x, d]) => { blit(fig(k, d), x, 108); n.split('|').forEach((l, j) => text(l, x, 124 + j * 9, 1, COL.ui, 'center')); });
+      for (let i = 4; i >= 1; i--) blit(fig('centiSeg', 0, i % 2), 150 - i * 9, 172);
+      blit(fig('centiHead', 0), 150, 172); text('Scolopendre', 130, 186, 1, COL.ui, 'center');
+      blit(fig('tqueen', 2), 330, 158); text('Reine des', 330, 188, 1, COL.ui, 'center'); text('termites', 330, 197, 1, COL.ui, 'center');
+    },
+  },
+  title: {
+    update(dt) {
+      state.t += dt;
+      if (pressed('Enter') || pressed('Space') || mouse.clicked) { reset(); scene = 'play'; events.push('start'); }
+    },
+    draw() {
+      ctx.drawImage(frameImg(), 0, 0);
+      ctx.save(); ctx.beginPath(); ctx.rect(40, 40, 304, 176); ctx.clip();
+      ctx.drawImage(roomBg(TITLE_ROOM), 40, 40);
+      const lead = drawProcession(state.t, OX, OY);
+      ctx.restore();
+      applyLight(TITLE_ROOM.mush.map(mm => ({ x: mm.x, y: mm.y, r: 50, i: 0.6, teal: true })).concat([{ x: lead, y: 72, r: 70, i: 0.65, teal: false }]));
+      text(TITLE, W / 2, 6, 3, COL.gold, 'center');
+      text('La dernière reine', W / 2, 29, 1, COL.ui, 'center');
+      panel(92, 104, 200, 58);
+      CONTROLS.forEach((c, i) => text(c, W / 2, 109 + i * 10, 1, i === 1 ? COL.gold : COL.ui, 'center'));
+      if (Math.floor(state.t * 2) % 2 === 0) text('Entrée ou clic : commencer', W / 2, 178, 1, COL.green, 'center');
+      text('Objets débloqués : ' + unlocked.size + ' / ' + Object.keys(ITEMS).length, W / 2, 196, 1, COL.dim, 'center');
+    },
+  },
+  play: {
+    update(dt) {
+      if (pressed('KeyP') || pressed('Escape')) { scene = 'pause'; return; }
+      updatePlay(dt);
+    },
+    draw() { drawPlay(); },
+  },
+  pause: {
+    update() { if (pressed('KeyP') || pressed('Escape') || mouse.clicked) scene = 'play'; },
+    draw() {
+      drawPlay(); shade(0, 0, W, H, 2);
+      panel(112, 64, 160, 96);
+      text('Pause', W / 2, 72, 2, COL.gold, 'center');
+      CONTROLS.forEach((c, i) => text(c, W / 2, 96 + i * 10, 1, COL.ui, 'center'));
+      text('P : reprendre', W / 2, 148, 1, COL.green, 'center');
+    },
+  },
+  over: {
+    update(dt) { state.t += dt; if (pressed('KeyR') || pressed('Enter') || mouse.clicked) newRun(); },
+    draw() { drawPlay(); overPanel(state.gained || 'Game over', COL.red, runLines(), 'R ou Entrée : nouvelle partie'); },
+  },
+  results: {
+    update(dt) { state.t += dt; if (pressed('Enter') || pressed('KeyR') || mouse.clicked) newRun(); },
+    draw() { drawPlay(); overPanel('Victoire !', COL.gold, [['La colonie renaît. Score : ' + state.score, COL.gold]].concat(runLines()), 'Entrée : rejouer'); },
+  },
+};
+
+// ---- Loop: fixed step, frame time clamped ---------------------------------------------
+function step() {
+  if (pressed('KeyM')) { setMuted(!muted); hit.delete('KeyM'); }
+  scenes[scene].update(STEP); hit.clear(); mouse.clicked = false;
+}
+let last, acc = 0, ALPHA = 1; // ALPHA: how far the frame is between the last two steps
+function tick() {
+  const now = clock.now();
+  acc += Math.min(now - last, 0.25); last = now; // a stall never fast-forwards the game
+  while (acc >= STEP) { step(); acc -= STEP; }
+  ALPHA = acc / STEP;
+  drawFrame();
+}
+function drawFrame() { scenes[scene].draw(); drawCursor(); }
+function frame() { tick(); requestAnimationFrame(frame); }
+// A headless browser on a time budget runs timers but almost no animation frames: a timer
+// ticks when no frame has come for 100 ms on a visible page; a hidden tab stays paused.
+function timer() { if (document.visibilityState === 'visible' && clock.now() - last > 0.1) tick(); }
+
+// ---- What a check can read and drive (?manual=1 stops the loop; players never see it) ----
+window.game = {
+  get scene() { return scene; },
+  get state() { return state; },
+  press(code) { hit.add(code); },
+  hold(code, on) { on ? down.add(code) : down.delete(code); },
+  click(x, y) { mouse.x = x; mouse.y = y; mouse.clicked = true; }, // logical 384 x 216 coordinates
+  get events() { return events; }, // the loop steps; a check empties it
+  step(n = 1, draw = true, alpha = 1) {
+    for (let i = 0; i < n; i++) step();
+    if (draw) { ALPHA = alpha; drawFrame(); }
+  },
+};
+
+reset();
+scene = params.get('scene') || 'title';
+last = clock.now();
+if (params.get('manual') === '1') drawFrame();
+else { requestAnimationFrame(frame); setInterval(timer, 50); }
+</script>
+</body>
+</html>

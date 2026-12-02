@@ -1,0 +1,37 @@
+time	2026-12-02 20:46:42
+keep	lines	0	pinned	0
+briefword	Top-down	unlisted	no shot at evidence/play.png
+briefword	pixel art	unlisted	no shot at evidence/play.png
+checklist	L1	unlisted	-	Look: pixel art 16 bits, sombre et atmosphérique. Galeries de terre brune en tuiles tramées, murs de roche sombre. La reine dorée et l'acide vert vif sont les éléments les plus lumineux. Ouvrières rouges, termites pâles, scarabée bleu, araignée noire : chaque ennemi a sa propre silhouette. Contour sombre de 1 px, aucun lissage, une seule taille de pixel. Signature : des halos de lumière turquoise en pointillés autour des champignons lumineux, dans des salles sombres. Tout est dessiné, aucun emoji, aucun simple rond.	
+checklist	L2	unlisted	-	References: Isaac (une salle par écran, des portes sur les côtés, des objets posés sur un socle, les objets qui se cumulent).	
+checklist	L3	unlisted	-	View: 2D · Camera: vue de dessus fixe, une salle à l'écran à la fois, transition glissée d'une salle à l'autre, agrandissement en multiples entiers.	
+checklist	F1	unlisted	-	2 étages générés à partir de salles faites à la main, avec une salle de départ sûre	
+checklist	F2	unlisted	-	Reine : crachat d'acide automatique sur la cible cliquée, dash sur Espace sans dégâts	
+checklist	F3	unlisted	-	Ouvrières qui suivent la reine et attaquent sa cible : soldate, kamikaze, soigneuse, porteuse	
+checklist	F4	unlisted	-	Ouvrières obtenues par des œufs trouvés et par la ponte (la nourriture sert à pondre)	
+checklist	F5	unlisted	-	20 objets soignés, sans défaut, qui se combinent (mutations d'acide, phéromones, ouvrières)	
+checklist	F6	unlisted	-	4 types d'ennemis, chacun attaque différemment, plus 2 boss	
+checklist	F7	unlisted	-	Salle au trésor, boutique (on paie en nourriture), salle secrète (mur à faire exploser), salle de défi (vagues d'ennemis)	
+checklist	F8	unlisted	-	Butin qui jaillit et vole jusqu'à toi, et fin de salle marquée : portes qui s'ouvrent avec un son	
+checklist	F9	unlisted	-	Déblocages gardés entre les parties (thin stand-in)	
+checklist	S1	unlisted	-	objets · in the slice	
+checklist	S2	unlisted	-	ouvrières (œufs + ponte) · in the slice	
+checklist	S3	unlisted	-	dash · in the slice	
+checklist	S4	unlisted	-	salle au trésor · in the slice	
+checklist	S5	unlisted	-	boutique · in the slice *(guessed)*	
+checklist	S6	unlisted	-	salle secrète · thin stand-in *(guessed)*	
+checklist	S7	unlisted	-	salle de défi · thin stand-in *(guessed)*	
+checklist	S8	unlisted	-	déblocages entre les parties · thin stand-in *(guessed)*	
+checklist	M1	unlisted	-	Tu commences dans une salle calme avec une seule soldate, et tu te déplaces avec ZQSD.	
+checklist	M2	unlisted	-	Dans la salle suivante, 2 termites : tu cliques sur l'un, la reine crache, la soldate se jette dessus.	
+checklist	M3	unlisted	-	La salle est vidée, les portes s'ouvrent avec un « clac », un œuf tombe et éclot en nouvelle ouvrière.	
+checklist	M4	unlisted	-	Juste après, la salle au trésor : sur le socle, « Acide divisé ».	
+checklist	M5	unlisted	-	Dans la salle suivante, l'acide se divise en trois pendant que l'essaim déchiquette tout : c'est là que l'idée du jeu se révèle.	
+checklist	M6	unlisted	-	*(inferred (strong))*	
+checklist	C1	unlisted	-	Le premier vrai combat arrive vers la 2e ou 3e salle : des termites qui chargent et un cracheur qu'il faut esquiver au dash.	
+checklist	C2	unlisted	-	Un boss attend à la fin de l'étage 1, et la reine des termites au fond de l'étage 2.	
+checklist	C3	unlisted	-	Si tu meurs, la partie recommence du début, mais tu gardes tes déblocages.	
+checklist	C4	unlisted	-	L'étage 2 ajoute des ennemis en armure et des toiles qui ralentissent.	
+conflict	salle secrète	thin stand-in	F7	salle au trésor, boutique (on paie en nourriture), salle secrète (mur à faire exploser), salle de défi (vagues d'ennemis)
+conflict	salle de défi	thin stand-in	F7	salle au trésor, boutique (on paie en nourriture), salle secrète (mur à faire exploser), salle de défi (vagues d'ennemis)
+not_assessed	scripted run	no browser found: Chrome, Edge, Chromium or chrome-headless-shell (set PAGE_SHOT_BROWSER to one)

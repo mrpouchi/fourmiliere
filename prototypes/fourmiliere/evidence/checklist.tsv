@@ -1,0 +1,30 @@
+L1	pass	evidence/play.png	dark dithered soil, dark rock walls, gold queen and green acid brightest, distinct silhouettes in figures.png, teal mushroom light pools, 1 px outlines, pixelated scale
+L2	pass	evidence/play.png	one room per screen, doors centred on walls, items on stone pedestals, items stack in the HUD (index.html:485)
+L3	pass	index.html:1038	fixed top-down room, slide transition between rooms, integer scale in fit() (index.html:51)
+F1	pass	index.html:575	2 generated floors from 8 hand-made layouts + special rooms, calm start room (seen in browser)
+F2	pass	index.html:1011	queen spits automatically on the clicked target; Space dash with no damage taken (index.html:1019)
+F3	pass	index.html:1052	workers follow in a V and attack the target: soldier, kamikaze, nurse, carrier (seen in browser)
+F4	pass	index.html:1002	eggs found (room drops, shop) hatch into workers; E lays an egg for food
+F5	pass	index.html:485	20 items, all plain bonuses, each drawn as an icon; they stack through recompute() (index.html:749)
+F6	pass	evidence/figures.png	termite charges, nasute spits glue, beetle armoured + shockwave, spider hops + webs; scolopendre and reine des termites bosses (index.html:1136, 1164)
+F7	pass	index.html:540	treasure, shop paid in food, secret room opened by breaking a cracked wall (index.html:978), challenge room in 3 waves (index.html:804) - each entered and played in the browser
+F8	pass	index.html:1248	loot bursts out then flies to the queen (index.html:898); room clear opens doors with a sound (index.html:947)
+F9	pass	index.html:513	unlocks saved in this browser's storage and applied to the next runs
+S1	pass	index.html:485	items built for real
+S2	pass	index.html:1002	eggs and laying built for real
+S3	pass	index.html:1019	dash built for real
+S4	pass	index.html:563	treasure room with a pedestal item, Acide divise first on floor 1
+S5	pass	index.html:540	shop with heart, item and egg priced in food (entered in browser)
+S6	pass	index.html:978	secret room: cracked wall broken by acid or kamikaze, then entered (tested in browser)
+S7	pass	index.html:804	challenge room: 3 waves then a reward pedestal (tested in browser)
+S8	pass	index.html:512	unlocks kept between runs (thin stand-in: browser storage)
+M1	pass	index.html:580	start room has no enemies, one soldier at the start (start_soldiers = 1)
+M2	pass	evidence/play.png	next room: 2 termites (index.html:797); a click targets one, the queen spits, the soldier rushes it
+M3	pass	index.html:950	room clear opens doors with a door sound (index.html:947) and the intro room drops an egg that hatches (seen: room-clear, pickup:egg, hatch events)
+M4	pass	index.html:563	the floor-1 treasure pedestal holds Acide divise (seen in browser)
+M5	pass	index.html:1011	with Acide divise the queen fires three jets (split fan in updateQueen) while the swarm attacks
+M6	not_assessed	-	only the brief's mark, not a game line
+C1	pass	index.html:1102	room budgets give 2-3 enemies by the 2nd-3rd room; termites charge, nasutes spit glue to dash through (index.html:1109)
+C2	pass	index.html:1136	scolopendre at the end of floor 1, reine des termites at the end of floor 2 (index.html:1164)
+C3	pass	index.html:907	death ends the run and a new run restarts from floor 1; unlocks persist (index.html:512)
+C4	pass	index.html:1124	floor 2 adds armoured beetles and spiders whose webs slow the queen; floor-2 enemies tougher (index.html:833)
