@@ -21,6 +21,7 @@ After play: « c pas grave si les items ont la meme mecanique c normal c un jeu 
 After play: « c mieux deja la diffiuctlé jaime bien, quoi mtn ? »
 After play: « 1 propose moi plein d'ajout et je te dis. autant de truc que tu veux fait toi plaisir et apres je te mets en mdoe max et tu charbonne jusqua 21h40 vite » — choix : toutes les fourmis, tous les types d'objets, tous les ennemis et boss, tous les systèmes proposés
 After play: « allez go arrete toi a 21h40 »
+After play: « continue 5 minutes »
 
 **Pitch:** Tu es la dernière reine d'une colonie détruite : tu descends les galeries salle par salle, tu craches de l'acide, et chaque objet trouvé fait grossir et évoluer l'essaim qui fonce sur ce que tu désignes.
 
@@ -68,9 +69,9 @@ Le premier vrai combat arrive vers la 2e ou 3e salle : des termites qui chargent
 - [x] 3 fourmis jouables : la Cracheuse (acide), la Reine (ne crache pas, dirige son essaim), la Légionnaire (gerbe courte, 4 coeurs)
 - [x] 28 objets originaux, tirés selon la fourmi (acide ou essaim), rareté 0 à 4 en gris, vert, bleu, violet, or, avec nom, rareté et effet affichés avant de prendre
 - [x] Les ouvrières peuvent mourir, les ennemis visent la fourmi la plus proche
-- [x] 6 fourmis jouables : + la Fourmi balle, la Fourmi de feu, la Moissonneuse
+- [x] 7 fourmis jouables : + la Fourmi balle, la Fourmi de feu, la Moissonneuse, la Tisserande (pièges de soie où tu vises)
 - [x] Ennemis champions (rares, 2x vie, meilleur butin)
-- [ ] Tisserande, objets actifs, familiers, transformations, +15 objets, 4 ennemis, 3e étage + boss, 2 boss par étage, salle maudite, pièges, pièces et clés, musique
+- [ ] Objets actifs, familiers, transformations, +15 objets, 4 ennemis, 3e étage + boss, 2 boss par étage, salle maudite, pièges, pièces et clés, musique
 
 ## Your systems
 - objets · in the slice

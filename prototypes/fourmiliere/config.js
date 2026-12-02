@@ -33,6 +33,9 @@ window.CONFIG = {
   fire_pellets: { value: 3, min: 1, max: 7, step: 1 },
   fire_spread: { value: 0.3, min: 0.05, max: 1, step: 0.05 },
   fire_life: { value: 0.3, min: 0.1, max: 1, step: 0.02 },
+  silk_interval: { value: 0.7, min: 0.2, max: 2, step: 0.05 }, // la Tisserande : s entre deux pièges
+  silk_life: { value: 6, min: 1, max: 15, step: 0.5 }, // s
+  silk_dps: { value: 2.2, min: 0.5, max: 8, step: 0.1 }, // dégâts par seconde dans la soie
   champion_chance: { value: 0.12, min: 0, max: 1, step: 0.02 }, // ennemi champion : 2x vie, meilleur butin
   orbit_damage: { value: 1.5, min: 0.25, max: 5, step: 0.25 }, // Goutte orbitale, par contact
   rage_time: { value: 5, min: 1, max: 12, step: 0.5 }, // s de Rage de reine

@@ -446,8 +446,9 @@ const CHARS = {
   balle: { name: 'La Fourmi balle', lines: ['2 coeurs.', 'Tirs lents et', 'énormes qui', 'transpercent.'], hearts: 2, acid: true, gun: { interval: 'bullet_interval', dmg: 'bullet_damage', pierce: 3, speedMul: 1.3, big: true }, color: 'termhead', s: 1.35, hd: 2.8, mand: 1.2 },
   feu: { name: 'La Fourmi de feu', lines: ['Flammes à courte', 'portée, très', 'rapides.'], hearts: 3, acid: true, gun: { interval: 'fire_interval', dmg: 'fire_damage', pellets: 'fire_pellets', spread: 'fire_spread', life: 'fire_life', kind: 'fire' }, color: 'flame', s: 1.3, mand: 0.9 },
   moissonneuse: { name: 'La Moissonneuse', lines: ['Ennemis : 2 fois', 'plus de miettes.', 'Boutique -30%.'], hearts: 3, acid: true, harvest: true, color: 'carrier', crumb: true, s: 1.35, mand: 0.8 },
+  tisserande: { name: 'La Tisserande', lines: ['Ne crache pas.', 'Pose des pièges', 'de soie là où', 'tu vises.'], hearts: 3, weaver: true, color: 'pale', s: 1.3, mand: 0.7 },
 };
-const CHAR_IDS = ['cracheuse', 'reine', 'legionnaire', 'balle', 'feu', 'moissonneuse'];
+const CHAR_IDS = ['cracheuse', 'reine', 'legionnaire', 'balle', 'feu', 'moissonneuse', 'tisserande'];
 function queenSprite(dir, frame, flash, id, bare) {
   id = id || state.char; const C = CHARS[id], m = bare ? {} : state.mods;
   const key = 'pc-' + id + (m.wings ? 'w' : '') + (m.dashHurt ? 'm' : '') + (m.plate ? 'p' : '');
@@ -794,7 +795,7 @@ function reset(charId) {
   // state.gained: what this run gained or learned, the high the ending shows.
   state = {
     t: 0, score: 0, gained: '', seed, char: lastChar, rageT: 0, floor: 1, food: 0, items: [], pool: [...unlocked].filter(id => ITEMS[id].pool === 'all' || ITEMS[id].pool === (C.swarm ? 'swarm' : 'acid')), newUnlocks: [], target: null,
-    workers: [], enemies: [], shots: [], eshots: [], waves: [], webs: [], puddles: [], puffs: [], flashes: [], hatching: [],
+    workers: [], enemies: [], shots: [], silk: [], eshots: [], waves: [], webs: [], puddles: [], puffs: [], flashes: [], hatching: [],
     banners: [], hintFlags: {}, hintT: { dash: 0, poor: 0, full: 0, heart: 0 }, stats: { kills: 0, rooms: 0, maxWorkers: 0, floor: 1 },
     trans: null, fade: null, dying: 0, winT: 0, won: false, shake: 0, boss: null, wall: null, chal: null, clickFx: null, roomLights: [],
   };
@@ -818,7 +819,7 @@ function enterRoom(room, side) {
   if (side) { q.x = ENTRY[side].x; q.y = ENTRY[side].y; }
   for (const w of state.workers) { w.x = q.x + (vrng() - 0.5) * 12; w.y = q.y + (vrng() - 0.5) * 12; }
   for (const h of state.hatching) { h.x = q.x + (vrng() - 0.5) * 10; h.y = q.y + (vrng() - 0.5) * 10; }
-  state.enemies = []; state.shots = []; state.eshots = []; state.waves = []; state.webs = []; state.puddles = [];
+  state.enemies = []; state.shots = []; state.eshots = []; state.waves = []; state.webs = []; state.puddles = []; state.silk = [];
   state.boss = null; state.chal = null; state.target = null;
   state.roomLights = room.mush.map(m => ({ x: m.x, y: m.y, r: 50, i: 0.6, teal: true }));
   state.wall = room.secretDir && !room.secretOpen ? { kind: 'wall', x: DOORS[room.secretDir].x, y: DOORS[room.secretDir].y, r: 8, hp: tune.secret_wall_hp, done: false, hitT: 0 } : null;
@@ -1105,6 +1106,12 @@ function updateQueen(dt) {
     }
     sfx.spit();
   }
+  if (tgt && C.weaver && q.fireCd <= 0 && mouse.x >= 0) { // silk traps at the cursor; acid items make them stronger
+    q.fireCd = tune.silk_interval * m.rateMul;
+    state.silk.push({ x: clamp(mouse.x - OX, 6, 266), y: clamp(mouse.y - OY, 6, 138), r: 12, life: tune.silk_life });
+    if (state.silk.length > 4) state.silk.shift();
+    sfx.lay();
+  }
   if (m.orbit) { // the orbiting drop
     const ox = q.x + Math.cos(state.t * 3.2) * 17, oy = q.y + Math.sin(state.t * 3.2) * 17;
     for (const h of hittables()) if (Math.hypot(h.x - ox, h.y - oy) < h.r + 4 && !(h.ref.orbitT > state.t)) { h.ref.orbitT = state.t + 0.35; hurtEnemy(h.ref, tune.orbit_damage, 'orbit'); puff(ox, oy, 'acid'); }
@@ -1308,6 +1315,11 @@ function updateEShots(dt) {
   }
 }
 function updateFloorFx(dt) {
+  for (let i = state.silk.length - 1; i >= 0; i--) {
+    const k = state.silk[i]; k.life -= dt;
+    for (const h of hittables()) if (Math.hypot(h.x - k.x, h.y - k.y) < k.r + h.r) { h.ref.slowT = Math.max(h.ref.slowT, 0.3); hurtEnemy(h.ref, tune.silk_dps * state.mods.dmgMul * dt, 'silk'); }
+    if (k.life <= 0) state.silk.splice(i, 1);
+  }
   for (let i = state.webs.length - 1; i >= 0; i--) if ((state.webs[i].life -= dt) <= 0) state.webs.splice(i, 1);
   for (let i = state.puddles.length - 1; i >= 0; i--) {
     const p = state.puddles[i]; p.life -= dt;
@@ -1518,6 +1530,7 @@ function drawWorld(room, sx, sy) {
   }
   if (room.trapdoor) blit(fig('trap'), X + 136, Y + 96);
   for (const wb of state.webs) blit(webSpr(), X + wb.x, Y + wb.y);
+  for (const k of state.silk) { blit(webSpr(), X + k.x, Y + k.y); ctx.fillStyle = COL.gold; ctx.fillRect(Math.round(X + k.x) - 1, Math.round(Y + k.y) - 1, 2, 2); }
   for (const p of room.pedestals) blit(fig('pedestal'), X + p.x, Y + p.y + 2);
   if (room.merchant) blit(fig('merchant', 2, Math.floor(state.t * 1.5) % 2), X + room.merchant.x, Y + room.merchant.y);
   for (const p of room.pickups) {
