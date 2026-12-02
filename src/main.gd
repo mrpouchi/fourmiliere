@@ -29,6 +29,7 @@ var pressed := {}
 var muted := false
 var sound: Sound
 var world: Node2D
+var _sprite_layer: Node2D
 var light_rect: ColorRect
 var light_mat: ShaderMaterial
 var fx_world: Node2D
@@ -61,6 +62,12 @@ func _ready() -> void:
 	world.position = Vector2(-40, -40)
 	clip.add_child(world)
 	world.draw.connect(func(): _draw_world_layer(world))
+	var sprites = Node2D.new()
+	sprites.position = Vector2(-40, -40)
+	sprites.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	clip.add_child(sprites)
+	sprites.draw.connect(func(): _draw_entities(sprites))
+	_sprite_layer = sprites
 	var light_layer = CanvasLayer.new()
 	light_layer.layer = 1
 	add_child(light_layer)
@@ -302,6 +309,7 @@ func _process(delta: float) -> void:
 		get_tree().quit()
 	queue_redraw()
 	world.queue_redraw()
+	_sprite_layer.queue_redraw()
 	fx_world.queue_redraw()
 	hud.queue_redraw()
 
@@ -656,6 +664,57 @@ func _draw_world(ci: CanvasItem, g: Game) -> void:
 	for h in g.hatching:
 		var wob = 1 if (int(h.t * 12) % 2 == 1 and h.t > Cfg.v("hatch_time") * 0.6) else 0
 		Art.blit(ci, Art.fig("egg", 2, 0, h.t > Cfg.v("hatch_time") - 0.15), X + h.x + wob, Y + h.y)
+	_ex = X
+	_ey = Y
+
+
+const SPRITES := {
+	"soldier": ["worker_soldier", 18], "kamikaze": ["worker_kamikaze", 18], "nurse": ["worker_nurse", 17], "carrier": ["worker_carrier", 18],
+	"honeypot": ["worker_honeypot", 18], "larva": ["larva", 10], "termite": ["enemy_termite", 20], "nasute": ["enemy_nasute", 20],
+	"beetle": ["enemy_beetle", 22], "spider": ["enemy_spider", 25], "wasp": ["enemy_wasp", 23], "gnat": ["enemy_gnat", 10],
+	"worm": ["enemy_worm", 18], "mound": ["enemy_mound", 16], "roller": ["enemy_roller", 14], "centiHead": ["boss_centipede_head", 24],
+	"centiSeg": ["boss_centipede_segment", 18], "tqueen": ["boss_termite_queen", 54], "rhino": ["boss_rhino", 44], "mantis": ["boss_mantis", 42],
+	"wqueen": ["boss_wasp_queen", 54], "merchant": ["npc_merchant", 22],
+}
+var _ex := 0.0
+var _ey := 0.0
+var _tex_cache := {}
+
+
+## The hand-drawn sprite file (res://assets/sprites/<file>.png), or null when missing.
+func _sprite(file: String) -> Texture2D:
+	if not _tex_cache.has(file):
+		var path = "res://assets/sprites/%s.png" % file
+		_tex_cache[file] = load(path) if ResourceLoader.exists(path) else null
+	return _tex_cache[file]
+
+
+## Draws a hand-drawn sprite centred on (x, y), turned to face [param ang] (drawn facing up),
+## [param size] px on its longest side, squashing while it walks and flashing when hit.
+func _draw_sprite(ci: CanvasItem, tex: Texture2D, x: float, y: float, ang: float, size: float, walk := 0.0, flash := false, turn := true) -> void:
+	var s = size / maxf(tex.get_width(), tex.get_height())
+	var sq = 1.0 + 0.07 * sin(walk * PI)
+	ci.draw_set_transform(Vector2(x, y), ang + PI / 2 if turn else 0.0, Vector2(s / sq, s * sq))
+	ci.draw_texture(tex, -tex.get_size() / 2, Color(2.2, 2.2, 2.2) if flash else Color.WHITE)
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+func _fig(ci: CanvasItem, name: String, x: float, y: float, ang: float, walk: float, flash: bool, turn := true) -> void:
+	var sp = SPRITES.get(name)
+	var tex = _sprite(sp[0]) if sp != null else null
+	if tex != null:
+		_draw_sprite(ci, tex, x, y, ang, sp[1], walk, flash, turn)
+	else:
+		Art.blit(ci, Art.fig(name, Art.dir8(ang) if turn else 2, int(walk) % 2, flash), x, y)
+
+
+func _draw_entities(ci: CanvasItem) -> void:
+	if not scene in ["play", "pause", "over", "results"] or game == null or game.trans != null:
+		return
+	var g = game
+	var q: Game.Queen = g.queen
+	var X = _ex
+	var Y = _ey
 	var list = []
 	for e in g.enemies:
 		list.append([e.y - (30 if e.kind == "tqueen" else 0), "e", e])
@@ -672,11 +731,10 @@ func _draw_world(ci: CanvasItem, g: Game) -> void:
 			"w":
 				var wk: Game.Worker = it[2]
 				if wk.regrow > 0:
-					Art.blit(ci, Art.fig("larva", Art.dir8(q.dir)), X + wk.x, Y + wk.y)
+					_fig(ci, "larva", X + wk.x, Y + wk.y, q.dir, 0, false)
 				else:
 					Art.blit(ci, Art.shadow(5), X + wk.x, Y + wk.y + 4)
-					var fl = wk.bite > 0 or (wk.inv > 0 and int(g.t * 14) % 2 == 0)
-					Art.blit(ci, Art.fig(wk.kind, Art.dir8(wk.dir), int(wk.walk) % 2, fl), X + wk.x, Y + wk.y)
+					_fig(ci, wk.kind, X + wk.x, Y + wk.y, wk.dir, wk.walk, wk.bite > 0 or (wk.inv > 0 and int(g.t * 14) % 2 == 0))
 			"f":
 				var f: Dictionary = it[2]
 				Art.blit(ci, Art.fig(f.kind, Art.dir8(q.dir), int(g.t * 10) % 2), X + f.x, Y + f.y)
@@ -686,7 +744,11 @@ func _draw_world(ci: CanvasItem, g: Game) -> void:
 				Art.blit(ci, Art.shadow(8), X + q.x, Y + q.y + 5)
 				var flash = g.dying > 0 and int(g.t * 16) % 2 == 0
 				var d = q.dir + g.t * 8 if g.dying > 0 else q.dir
-				Art.blit(ci, Art.hero(g.char_id, Art.dir8(d), int(q.walk) % 2, flash, g.mods), X + q.x, Y + q.y)
+				var ht = _sprite("hero_" + g.char_id)
+				if ht != null:
+					_draw_sprite(ci, ht, X + q.x, Y + q.y, d, 27, q.walk, flash)
+				else:
+					Art.blit(ci, Art.hero(g.char_id, Art.dir8(d), int(q.walk) % 2, flash, g.mods), X + q.x, Y + q.y)
 
 
 func _draw_enemy(ci: CanvasItem, g: Game, e: Game.Enemy, X: float, Y: float) -> void:
@@ -695,28 +757,27 @@ func _draw_enemy(ci: CanvasItem, g: Game, e: Game.Enemy, X: float, Y: float) -> 
 		return
 	var jx = (1 if int(g.t * 30) % 2 == 1 else -1) if e.shake else 0
 	var fl = e.flash > 0 or blink
-	var fr = int(e.walk) % 2
 	if e.kind == "worm" and e.under:
-		Art.blit(ci, Art.fig("mound"), X + e.x, Y + e.y)
+		_fig(ci, "mound", X + e.x, Y + e.y, 0, 0, false, false)
 		return
 	if e.kind == "centi":
 		for i in range(e.segs.size() - 1, -1, -1):
 			var s: Dictionary = e.segs[i]
 			Art.blit(ci, Art.shadow(5), X + s.x, Y + s.y + 4)
-			Art.blit(ci, Art.fig("centiSeg", Art.dir8(s.dir), (fr + i) % 2, fl), X + s.x, Y + s.y)
+			_fig(ci, "centiSeg", X + s.x, Y + s.y, s.dir, e.walk + i, fl)
 		Art.blit(ci, Art.shadow(6), X + e.x, Y + e.y + 4)
-		Art.blit(ci, Art.fig("centiHead", Art.dir8(e.dir), fr, fl or (e.st == "wind" and int(g.t * 14) % 2 == 0)), X + e.x, Y + e.y)
+		_fig(ci, "centiHead", X + e.x, Y + e.y, e.dir, e.walk, fl or (e.st == "wind" and int(g.t * 14) % 2 == 0))
 		return
 	if e.kind == "tqueen":
 		Art.blit(ci, Art.shadow(20), X + e.x, Y + e.y + 14)
-		Art.blit(ci, Art.fig("tqueen", 2, int(e.walk) % 2, fl), X + e.x, Y + e.y)
+		_fig(ci, "tqueen", X + e.x, Y + e.y, 0, e.walk, fl, false)
 		return
 	Art.blit(ci, Art.shadow(int(e.r) + 1), X + e.x, Y + e.y + e.r - 1)
 	if e.champ:
 		for k in 6:
 			var a = g.t * 2 + k * PI / 3
 			ci.draw_rect(Rect2(roundi(X + e.x + cos(a) * (e.r + 5)), roundi(Y + e.y + sin(a) * (e.r + 5)), 2, 2), Color("#ff4a3a"))
-	Art.blit(ci, Art.fig(e.kind, Art.dir8(e.dir), fr, fl), X + e.x + jx, Y + e.y)
+	_fig(ci, e.kind, X + e.x + jx, Y + e.y, e.dir, e.walk, fl, e.kind != "roller")
 
 
 func _draw_fx_world(ci: CanvasItem) -> void:
