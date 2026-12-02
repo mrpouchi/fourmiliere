@@ -14,12 +14,16 @@ une fourmilière façon Isaac : une reine qui crache de l'acide, des salles, ple
 10. Esquive : Dash sur Espace
 11. Salles : Trésor, Boutique, Secrète, Défi
 12. Contrepartie : Aucun
+After play: « ok pour une v1 c pas mal, les visuels sont pas assez clean a mon gout je veux que ce soit lpsu dans la vibe de isaac. visuellement c trop pixelisé la. fait comme isaac. mais on va pas le faire mtn mais apres »
+After play: « c cool la visée comme ca mais je veux que ca vise uniquement qund je reste appuyer, et ca vise lennemi le plus proche de ma souris. le jeu et bcp trop simple pour lisntant pcq les fourmis elles sont cheatés. moi je pense on fait comme isaac, on fait bcp de fourmis differentes (des perso) et un des persos il tire pas dacide mais il controle des fourmis. sinon le reste c des ameliorations des larmes / acide comme sur isaac. moi je pense ce que tu devrais faire c prendre tout ce quil y a dans isaac, en mode les items et tout, et tu les reprends dans ce jeux, en changenant qund meme le lore derriere. »
+After play: « les objets c pas calir ce quils font, avant de les prendre tu dois voir la rareté 0 1 2 3 4 avec la couleur correspodante gris vert bleu violet gold. et ce quil fait description de ce quil fait et son nom en haut a droite ou a gauche de lecran. »
+After play: « c pas grave si les items ont la meme mecanique c normal c un jeu »
 
 **Pitch:** Tu es la dernière reine d'une colonie détruite : tu descends les galeries salle par salle, tu craches de l'acide, et chaque objet trouvé fait grossir et évoluer l'essaim qui fonce sur ce que tu désignes.
 
 **Genre:** action roguelite, salle par salle
 
-**Controls:** ZQSD/WASD (touches physiques) pour bouger · clic sur un ennemi pour le cibler (la reine crache dessus en continu, les ouvrières foncent dessus) · Espace pour le dash
+**Controls:** ZQSD/WASD (touches physiques) pour bouger · maintenir le clic : vise l'ennemi le plus proche de la souris (acide pour la Cracheuse et la Légionnaire, l'essaim pour la Reine) · Espace pour le dash · E pour pondre (la Reine)
 
 **Question:** est-ce que diriger un essaim au clic tout en esquivant reste amusant pendant toute une partie de 2 étages ?
 
@@ -58,11 +62,16 @@ Le premier vrai combat arrive vers la 2e ou 3e salle : des termites qui chargent
 - [x] Salle au trésor, boutique (on paie en nourriture), salle secrète (mur à faire exploser), salle de défi (vagues d'ennemis)
 - [x] Butin qui jaillit et vole jusqu'à toi, et fin de salle marquée : portes qui s'ouvrent avec un son
 - [x] Déblocages gardés entre les parties (thin stand-in)
+- [x] 3 fourmis jouables : la Cracheuse (acide), la Reine (ne crache pas, dirige son essaim), la Légionnaire (gerbe courte, 4 coeurs)
+- [x] 28 objets originaux, tirés selon la fourmi (acide ou essaim), rareté 0 à 4 en gris, vert, bleu, violet, or, avec nom, rareté et effet affichés avant de prendre
+- [x] Les ouvrières peuvent mourir, les ennemis visent la fourmi la plus proche
 
 ## Your systems
 - objets · in the slice
 - ouvrières (œufs + ponte) · in the slice
 - dash · in the slice
+- fourmis jouables · in the slice
+- rareté des objets · in the slice
 - salle au trésor · in the slice
 - boutique · in the slice *(guessed)*
 - salle secrète · in the slice *(guessed)*
@@ -70,7 +79,7 @@ Le premier vrai combat arrive vers la 2e ou 3e salle : des termites qui chargent
 - déblocages entre les parties · thin stand-in *(guessed)*
 
 ## Keep
--
+- la visée façon LoL *(you said)*
 
 ## Avoid
 - objets avec un défaut ou une contrepartie

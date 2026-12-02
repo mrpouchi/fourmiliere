@@ -70,15 +70,16 @@ addEventListener('keydown', e => {
   if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
 });
 addEventListener('keyup', e => down.delete(e.code));
-addEventListener('blur', () => down.clear());
+addEventListener('blur', () => { down.clear(); mouse.down = false; });
 // Souris : clic sur un ennemi pour le cibler (coordonnées ramenées à la résolution native)
-const mouse = { x: -100, y: -100, clicked: false };
+const mouse = { x: -100, y: -100, clicked: false, down: false };
 function toLogical(e) {
   const r = canvas.getBoundingClientRect();
   mouse.x = (e.clientX - r.left) / r.width * W; mouse.y = (e.clientY - r.top) / r.height * H;
 }
 canvas.addEventListener('pointermove', toLogical);
-canvas.addEventListener('pointerdown', e => { startAudio(); toLogical(e); mouse.clicked = true; });
+canvas.addEventListener('pointerdown', e => { startAudio(); toLogical(e); mouse.clicked = true; mouse.down = true; });
+addEventListener('pointerup', () => { mouse.down = false; });
 canvas.addEventListener('pointerleave', () => { mouse.x = -100; });
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 
@@ -171,7 +172,7 @@ const RAMPS = { // [clair, base, sombre]
   shell: ['#8a6448', '#5a3c2a', '#33201a'], purple: ['#e0a8ff', '#a04ad8', '#5a2080'],
   blue: ['#a8d8ff', '#4a90e0', '#1e4a90'], flame: ['#fff0a0', '#ff9a2a', '#c0401a'],
   heart: ['#ff9a9a', '#e03a3a', '#8a1a22'], resin: ['#f2b85a', '#c47a28', '#7a4214'],
-  merchant: ['#a8a0b4', '#6c6478', '#3a3444'],
+  merchant: ['#a8a0b4', '#6c6478', '#3a3444'], jade: ['#c8f4a8', '#62b04e', '#2c5e2c'],
 };
 const SOIL = { 1: ['#3b2518', '#4a2f1e', '#57381f', '#653f24', '#7a5030'], 2: ['#241c18', '#2e241e', '#3a2c24', '#46362c', '#54443a'] };
 const WALL = { 1: ['#0e0a10', '#231c28', '#342a3a', '#3c3142', '#4c4054', '#55485e'], 2: ['#0a0c12', '#1c2230', '#283244', '#2e384c', '#3e4c64', '#465670'] };
@@ -437,9 +438,17 @@ const FIGS = {
   mush: { size: 16, b: () => [E(-2.2, 3, 0.9, 2.4, 'stem'), E(2.6, 3.6, 0.8, 2.0, 'stem'), E(0.4, 1, 1.0, 2.8, 'stem'), E(-2.4, 0.6, 3.0, 2.2, 'teal'), E(2.8, 1.8, 2.4, 1.7, 'teal'), E(0.4, -2.4, 3.8, 2.7, 'teal'), E(-0.6, -3.2, 0.7, 0.5, '#e8fff8'), E(1.8, -2.0, 0.6, 0.5, '#e8fff8'), E(-3, 0, 0.6, 0.5, '#e8fff8')] },
 };
 const fig = (name, dir = 0, frame = 0, flash = false) => spr(name, FIGS[name].size, FIGS[name].b, dir, frame, flash);
-function queenSprite(dir, frame, flash) {
-  const m = state.mods, key = 'queen' + (m.wings ? 'w' : '') + (m.dashHurt ? 'm' : '') + (m.plate ? 'p' : '');
-  return spr(key, 30, f => antPrims({ s: 1.4, c: 'gold', mand: m.dashHurt ? 1.7 : 0.7, wings: m.wings, plate: m.plate }, f), dir, frame, flash);
+// Playable ants: two spit acid, the Reine never spits and fights through her swarm.
+const CHARS = {
+  cracheuse: { name: 'La Cracheuse', lines: ['Crache de l\'acide', 'sur ta cible.', 'Objets d\'acide.'], hearts: 3, acid: true, color: 'jade', abC: 'acid', s: 1.3, mand: 0.8 },
+  reine: { name: 'La Reine', lines: ['Ne crache pas.', 'Son essaim se bat', 'pour elle.', 'E : pondre.'], hearts: 3, swarm: true, color: 'gold', s: 1.4, mand: 0.7, wings: true },
+  legionnaire: { name: 'La Légionnaire', lines: ['4 coeurs, lente.', 'Gerbe d\'acide', 'courte et large.'], hearts: 4, acid: true, spray: true, speedMul: 0.88, color: 'shell', s: 1.35, hd: 2.6, mand: 1.6 },
+};
+const CHAR_IDS = ['cracheuse', 'reine', 'legionnaire'];
+function queenSprite(dir, frame, flash, id, bare) {
+  id = id || state.char; const C = CHARS[id], m = bare ? {} : state.mods;
+  const key = 'pc-' + id + (m.wings ? 'w' : '') + (m.dashHurt ? 'm' : '') + (m.plate ? 'p' : '');
+  return spr(key, 30, f => antPrims({ s: C.s, c: C.color, hd: C.hd, abC: C.abC, mand: m.dashHurt ? 1.7 : C.mand, wings: m.wings || C.wings, plate: m.plate }, f), dir, frame, flash);
 }
 // Pixel maps for the HUD hearts
 const HEART = ['.##.##.', '#######', '#######', '.#####.', '..###..', '...#...'];
@@ -491,6 +500,14 @@ const ITEMS = {
   homing: { name: 'Acide chercheur', desc: "L'acide se courbe vers ta cible.", icon: () => [E(-4.4, 3.2, 0.7, 0.7, 'acid'), E(-3, 0.6, 0.9, 0.9, 'acid'), E(-0.8, -1.2, 1.1, 1.1, 'acid'), E(2.6, -1.4, 2.3, 2.3, 'acid'), L(4.5, 2.5, 5.5, 2.5, '#ff5a4a', 0.5), L(5.5, 2.5, 5.5, 1.5, '#ff5a4a', 0.5)] },
   corrode: { name: 'Acide qui ronge', desc: "L'acide fond les armures : la cible prend +50% de dégâts pendant 3 s.", icon: () => [E(-2.6, -2.6, 3, 2.2, 'beetle', 0.5), L(-4, -1, -1.5, -3.5, '#101838', 0.5), E(0, -2.6, 1.3, 1.6, 'purple'), E(1.2, 1.6, 3, 3.4, 'purple')] },
   puddle: { name: 'Flaque acide', desc: 'Chaque impact laisse une flaque qui brûle.', icon: () => [E(0, 2.6, 5.8, 2.6, 'acid'), E(-2.2, 2, 0.9, 0.8, '#f4ffd0'), E(2.4, 3, 0.7, 0.6, '#f4ffd0'), E(1, -3, 1.4, 1.8, 'acid')] },
+  heavy: { name: 'Goutte lourde', desc: '+25% de dégâts. Les jets repoussent les ennemis.', icon: () => [L(-5, 5, 5, 5, '#5fb82a', 0.6), E(0, 0.6, 4.6, 4.4, 'acid'), E(0, -3.8, 1.6, 1.8, 'acid')] },
+  double: { name: 'Double glande', desc: 'Tu craches deux jets côte à côte.', icon: () => [E(-2.6, 0.5, 2.2, 3, 'acid'), E(2.6, 0.5, 2.2, 3, 'acid'), E(-2.6, -3, 1, 1.2, 'acid'), E(2.6, -3, 1, 1.2, 'acid')] },
+  back: { name: 'Crachat arrière', desc: 'Un jet part aussi derrière toi.', icon: () => [L(-5, 0, 5, 0, '#5fb82a', 0.6), E(4.6, 0, 1.8, 1.8, 'acid'), E(-4.6, 0, 1.8, 1.8, 'acid'), E(0, 0, 1.6, 1.6, 'gold')] },
+  sticky: { name: 'Acide collant', desc: 'Les ennemis touchés sont ralentis pendant 2 s.', icon: () => [L(-3, 3.5, -3.5, 6, '#b8ff3c', 0.55), L(2, 4, 2.5, 6.2, '#b8ff3c', 0.55), E(0, 1, 4, 3.4, 'acid'), E(-1.2, 0, 1, 0.8, '#f4ffd0')] },
+  explosive: { name: 'Acide explosif', desc: 'Chaque jet explose et blesse les ennemis autour.', icon: () => [L(-5.5, -5.5, -3.5, -3.5, '#ffd06a', 0.5), L(5.5, -5.5, 3.5, -3.5, '#ffd06a', 0.5), L(-5.5, 5.5, -3.5, 3.5, '#ffd06a', 0.5), L(5.5, 5.5, 3.5, 3.5, '#ffd06a', 0.5), E(0, 0, 3.4, 3.4, 'flame'), E(0, 0, 1.6, 1.6, 'acid')] },
+  orbit: { name: 'Goutte orbitale', desc: "Une goutte d'acide tourne autour de toi, blesse et bloque les tirs.", icon: () => [L(-4.5, -3, 4.5, 3, '#4a3a44', 0.4), E(0, 0, 2.2, 2.2, 'gold'), E(4.4, -2.8, 1.9, 1.9, 'acid')] },
+  range: { name: 'Glande longue', desc: 'Ton acide va plus loin et plus vite.', icon: () => [L(-0.5, 0, 5.5, 0, '#b8ff3c', 0.5), L(3.5, -2, 5.5, 0, '#b8ff3c', 0.5), L(3.5, 2, 5.5, 0, '#b8ff3c', 0.5), E(-3, 0, 2.2, 2.4, 'acid')] },
+  rage: { name: 'Rage de reine', desc: 'Quand tu es touchée : +60% de dégâts et tir plus rapide pendant 5 s.', icon: () => [E(0, 0, 4.6, 4.6, 'heart'), L(-2.5, -1.6, -0.6, -0.6, '#3a0a0a', 0.55), L(2.5, -1.6, 0.6, -0.6, '#3a0a0a', 0.55), L(-2, 2.4, 2, 2.4, '#3a0a0a', 0.5)] },
   wings: { name: 'Ailes de reine', desc: '+15% de vitesse, dash rechargé 2 fois plus vite.', icon: () => [E(-2.6, 0, 1.9, 5.6, 'wing', 0.35), E(2.6, 0, 1.9, 5.6, 'wing', -0.35), L(-2.6, -4, -2.2, 4, '#7890a8', 0.4), L(2.6, -4, 2.2, 4, '#7890a8', 0.4)] },
   carapace: { name: 'Carapace', desc: '+1 coeur, et toute ta vie revient.', icon: () => [E(0, 0, 4.6, 5.8, 'shell'), L(0, -5, 0, 5, '#2a1810', 0.5), L(-3.6, -1, 3.6, -1, '#2a1810', 0.45), L(-3.4, 2.4, 3.4, 2.4, '#2a1810', 0.45)] },
   mandibles: { name: 'Mandibules de reine', desc: 'Ton dash déchiquette les ennemis traversés.', icon: () => [E(-2.8, 0, 1.6, 5, 'termhead', -0.35), E(2.8, 0, 1.6, 5, 'termhead', 0.35), L(-1.6, -3, -0.6, -2.4, '#fff6da', 0.5), L(1.6, -3, 0.6, -2.4, '#fff6da', 0.5)] },
@@ -504,7 +521,14 @@ const ITEMS = {
   fireeggs: { name: 'Oeufs de feu', desc: 'Une kamikaze en plus. Explosions plus grosses, repousse 2 fois plus vite.', icon: () => [E(0, 1.6, 3.2, 3.9, 'egg'), E(0, -3.4, 1.9, 2.6, 'flame'), E(0, -3, 0.8, 1.3, '#fff0a0')] },
   honeypot: { name: 'Fourmi pot-de-miel', desc: '+1 nourriture par salle, et elle te soigne de temps en temps.', icon: () => [E(0, -4.4, 1.7, 1.5, 'carrier'), E(0, -2, 1.2, 1.0, 'carrier'), E(0, 2.4, 4, 3.7, 'honey'), E(-1.4, 1.2, 1.0, 0.8, '#ffffff')] },
 };
-const BASE_ITEMS = ['split', 'concentrated', 'gland', 'bounce', 'homing', 'wings', 'carapace', 'mandibles', 'war', 'speedph', 'encircle', 'nest'];
+// Which ants can find an item (acid, swarm or all), and its rarity 0-4: grey, green, blue, purple, gold.
+const ITEM_META = { split: ['acid', 2], concentrated: ['acid', 1], gland: ['acid', 1], bounce: ['acid', 1], pierce: ['acid', 3], homing: ['acid', 2], corrode: ['acid', 3], puddle: ['acid', 3],
+  heavy: ['acid', 1], double: ['acid', 2], back: ['acid', 0], sticky: ['acid', 0], explosive: ['acid', 4], orbit: ['acid', 2], range: ['acid', 0], rage: ['acid', 2],
+  wings: ['all', 2], carapace: ['all', 1], mandibles: ['all', 2], antennae: ['all', 0],
+  war: ['swarm', 2], speedph: ['swarm', 1], encircle: ['swarm', 1], guard: ['swarm', 3], jelly: ['swarm', 4], nest: ['swarm', 1], fireeggs: ['swarm', 3], honeypot: ['swarm', 2] };
+for (const id in ITEM_META) { ITEMS[id].pool = ITEM_META[id][0]; ITEMS[id].rarity = ITEM_META[id][1]; }
+const RARITY = [['Commun', '#b4aca8'], ['Peu commun', '#6fd44a'], ['Rare', '#4a9aff'], ['Épique', '#b45aff'], ['Légendaire', '#ffc53a']];
+const BASE_ITEMS = ['split', 'concentrated', 'gland', 'bounce', 'homing', 'heavy', 'double', 'back', 'sticky', 'explosive', 'orbit', 'range', 'rage', 'wings', 'carapace', 'mandibles', 'war', 'speedph', 'encircle', 'nest'];
 const UNLOCK_HINT = { pierce: 'Bats la scolopendre', guard: 'Bats la scolopendre', corrode: 'Tue 40 ennemis en une partie', puddle: 'Bats la reine des termites', antennae: 'Ouvre une salle secrète', jelly: 'Aie 8 ouvrières en même temps', fireeggs: 'Réussis une salle de défi', honeypot: 'Achète en boutique' };
 const icon = id => spr('icon:' + id, 14, ITEMS[id].icon);
 const SAVE_KEY = 'fourmiliere.deblocages.v1';
@@ -547,15 +571,17 @@ const SPECIAL = {
 };
 function mushOf(tpl) { const m = []; tpl.forEach((row, ty) => { for (let tx = 0; tx < 17; tx++) if (row[tx] === 'M') m.push({ x: tx * 16 + 8, y: ty * 16 + 8 }); }); return m; }
 
-function takeItem(id) {
+function takeItem(id) { // common items come up more often than rare ones
   const pool = state.pool;
-  const i = id ? pool.indexOf(id) : Math.floor(rng() * pool.length);
-  return pool.length && i >= 0 ? pool.splice(i, 1)[0] : null;
+  if (!pool.length) return null;
+  let i = id ? pool.indexOf(id) : 0;
+  if (!id) { let r = rng() * pool.reduce((t, k) => t + 5 - ITEMS[k].rarity, 0); for (; i < pool.length - 1; i++) { r -= 5 - ITEMS[pool[i]].rarity; if (r <= 0) break; } }
+  return i >= 0 ? pool.splice(i, 1)[0] : null;
 }
 function finishRoom(r) {
   const tpl = SPECIAL[r.type] || TEMPLATES[Math.floor(rng() * TEMPLATES.length)];
   r.grid = tpl; r.mush = mushOf(tpl); r.pedestals = []; r.pickups = []; r.merchant = null;
-  const shopWhat = ['heart', 'item', 'egg']; let si = 0;
+  const shopWhat = CHARS[state.char].swarm ? ['heart', 'item', 'egg'] : ['heart', 'item', 'item']; let si = 0;
   tpl.forEach((row, ty) => {
     for (let tx = 0; tx < 17; tx++) {
       const ch = row[tx], x = tx * 16 + 8, y = ty * 16 + 8;
@@ -745,34 +771,38 @@ function moveCircle(o, dx, dy, r, room) {
 }
 
 // ---- Scenes: keep only the day-one screens the brief calls for ----------------------------
-let scene, state, runIndex = 0;
+let scene, state, runIndex = 0, lastChar = 'cracheuse', selIndex = 0;
 function recompute() {
   const h = id => state.items.includes(id);
   state.mods = {
-    split: h('split'), dmgMul: h('concentrated') ? 1.6 : 1, rateMul: h('gland') ? 0.66 : 1, bounce: h('bounce') ? 2 : 0,
+    split: h('split'), dmgMul: (h('concentrated') ? 1.6 : 1) * (h('heavy') ? 1.25 : 1), rateMul: h('gland') ? 0.66 : 1, bounce: h('bounce') ? 2 : 0,
     pierce: h('pierce') ? 3 : 1, homing: h('homing'), corrode: h('corrode'), puddle: h('puddle'),
     wings: h('wings'), speedMul: h('wings') ? 1.15 : 1, dashCdMul: h('wings') ? 0.5 : 1, dashHurt: h('mandibles'),
     map: h('antennae'), plate: h('carapace'), workerDmgMul: h('war') ? 1.5 : 1, workerSpeedMul: h('speedph') ? 1.4 : 1,
     workerRateMul: h('speedph') ? 0.7 : 1, encircle: h('encircle'), guard: h('guard'), jelly: h('jelly'), fireEggs: h('fireeggs'),
+    heavy: h('heavy'), double: h('double'), back: h('back'), sticky: h('sticky'), explosive: h('explosive'), orbit: h('orbit'),
+    rangeMul: h('range') ? 1.6 : 1, rangeSpeed: h('range') ? 1.25 : 1, rage: h('rage'),
   };
 }
-function reset() {
+function reset(charId) {
+  lastChar = charId || lastChar;
+  const C = CHARS[lastChar];
   seed = (Number(params.get('seed')) || CONFIG.seed) + runIndex * 7919;
   // state.gained: what this run gained or learned, the high the ending shows.
   state = {
-    t: 0, score: 0, gained: '', seed, floor: 1, food: 0, items: [], pool: [...unlocked], newUnlocks: [], target: null,
+    t: 0, score: 0, gained: '', seed, char: lastChar, rageT: 0, floor: 1, food: 0, items: [], pool: [...unlocked].filter(id => ITEMS[id].pool === 'all' || ITEMS[id].pool === (C.swarm ? 'swarm' : 'acid')), newUnlocks: [], target: null,
     workers: [], enemies: [], shots: [], eshots: [], waves: [], webs: [], puddles: [], puffs: [], flashes: [], hatching: [],
     banners: [], hintFlags: {}, hintT: { dash: 0, poor: 0, full: 0, heart: 0 }, stats: { kills: 0, rooms: 0, maxWorkers: 0, floor: 1 },
     trans: null, fade: null, dying: 0, winT: 0, won: false, shake: 0, boss: null, wall: null, chal: null, clickFx: null, roomLights: [],
   };
-  state.queen = { x: 136, y: 72, r: 5, dir: -Math.PI / 2, walk: 0, hp: tune.queen_hearts * 2, maxHp: tune.queen_hearts * 2, inv: 0, dashT: 0, dashCd: 0, dashA: 0, dashHit: [], fireCd: 0 };
+  state.queen = { x: 136, y: 72, r: 5, dir: -Math.PI / 2, walk: 0, hp: C.hearts * 2, maxHp: C.hearts * 2, inv: 0, dashT: 0, dashCd: 0, dashA: 0, dashHit: [], fireCd: 0 };
   recompute();
-  for (let i = 0; i < tune.start_soldiers; i++) addWorker('soldier', 136, 86);
+  if (C.swarm) { for (let i = 0; i < tune.reine_soldiers; i++) addWorker('soldier', 136, 86); addWorker('kamikaze', 136, 86); }
   state.rooms = genFloor(1);
   enterRoom(state.rooms.find(r => r.type === 'start'), null);
   banner(FLOOR_NAME[1], 'Trouve et bats la reine des termites', COL.gold);
 }
-function newRun() { runIndex++; reset(); scene = 'play'; }
+function newRun(charId) { runIndex++; reset(charId); scene = 'play'; }
 function banner(title, sub, col = COL.gold) { state.banners.push({ title, sub, col, t: 0, dur: 2.6 }); }
 const bannerDur = () => state.banners.length > 1 ? 1.4 : state.banners[0].dur; // a queue moves faster
 const layCost = () => state.mods.jelly ? 3 : tune.lay_cost;
@@ -847,7 +877,7 @@ function spawnTQueen() {
 }
 function addWorker(kind, x, y) {
   if (state.workers.length >= tune.worker_cap) { state.food += 2; return; }
-  state.workers.push({ kind, x, y, dir: -Math.PI / 2, walk: 0, cd: 0, regrow: 0, heal: 0 });
+  state.workers.push({ kind, x, y, dir: -Math.PI / 2, walk: 0, cd: 0, regrow: 0, heal: 0, hp: kind === 'soldier' || kind === 'honeypot' ? tune.soldier_hp : tune.worker_hp, inv: 0 });
   state.stats.maxWorkers = Math.max(state.stats.maxWorkers, state.workers.length);
   if (state.workers.length >= 8) unlock('jelly');
 }
@@ -878,17 +908,16 @@ function nearestEnemy(x, y) {
   for (const e of state.enemies) { if (e.dead) continue; const d = Math.hypot(e.x - x, e.y - y); if (d < bd) { bd = d; best = e; } }
   return best;
 }
-function pickAt(x, y) {
-  let best = null, bd = 10;
-  for (const h of hittables()) { const d = Math.hypot(h.x - x, h.y - y) - h.r; if (d < bd) { bd = d; best = h.ref; } }
-  if (!best && state.wall && !state.wall.done && Math.hypot(state.wall.x - x, state.wall.y - y) < 18) best = state.wall;
-  return best;
-}
-function handleClick() {
-  if (state.trans || state.fade || state.dying) return;
-  const x = mouse.x - OX, y = mouse.y - OY, p = pickAt(x, y);
-  state.clickFx = { x, y, t: 0, ok: !!p };
-  if (p) { state.target = p; state.hintFlags.targeted = true; sfx.target(); events.push('target'); }
+function updateAim() { // hold the mouse button: aim at the enemy nearest the cursor
+  if (!mouse.down || mouse.x < 0) { state.target = null; return; }
+  const x = mouse.x - OX, y = mouse.y - OY, w = state.wall;
+  let best = null, bd = 1e9;
+  for (const h of hittables()) { const d = Math.hypot(h.x - x, h.y - y); if (d < bd) { bd = d; best = h.ref; } }
+  if (w && !w.done && Math.hypot(w.x - x, w.y - y) < Math.min(bd, 40)) best = w;
+  if (best && best !== state.target) { sfx.target(); events.push('target'); }
+  state.target = best;
+  if (best) state.hintFlags.targeted = true;
+  if (mouse.clicked) state.clickFx = { x, y, t: 0, ok: !!best };
 }
 function puff(x, y, kind, scale = 1) {
   const n = { acid: 4, boom: 16, kill: 8, hurt: 6, heal: 6, hatch: 6, dust: 5, rubble: 10, gold: 10 }[kind] || 6, parts = [];
@@ -903,9 +932,21 @@ function hurtQueen(n) {
   const q = state.queen;
   if (q.inv > 0 || q.dashT > 0 || state.dying || state.won) return;
   q.hp -= n; q.inv = tune.hurt_invuln; state.shake = 0.18; sfx.hurt(); puff(q.x, q.y, 'hurt'); events.push('hurt');
+  if (state.mods.rage) state.rageT = tune.rage_time;
   if (!state.hintFlags.dash) { state.hintFlags.dash = true; state.hintT.dash = 4; }
   if (q.hp <= 0) { q.hp = 0; state.dying = 1.4; sfx.die(); events.push('death'); }
 }
+function hurtWorker(w, n) { // workers can fall now: the swarm has to be rebuilt
+  if (w.dead || w.inv > 0 || w.regrow > 0) return;
+  w.hp -= n; w.inv = tune.worker_invuln; puff(w.x, w.y, 'hurt', 0.6);
+  if (w.hp <= 0) { w.dead = true; puff(w.x, w.y, 'kill'); sfx.kill(); events.push('worker-died'); }
+}
+function preyFor(e) { // enemies go for the nearest ant, the queen or a worker
+  let best = state.queen, bd = dist(e, state.queen);
+  for (const w of state.workers) if (!w.dead && !(w.regrow > 0)) { const d = dist(e, w); if (d < bd) { bd = d; best = w; } }
+  return best;
+}
+function antContact(x, y, r) { for (const w of state.workers) if (!w.dead && !(w.regrow > 0) && Math.hypot(w.x - x, w.y - y) < r + 1.5) hurtWorker(w, 1); }
 function hurtEnemy(e, dmg, src) {
   if (e.dead) return;
   let k = 1;
@@ -922,7 +963,7 @@ function killEnemy(e) {
   sfx.kill(); puff(e.x, e.y, 'kill', e.boss ? 2 : 1); events.push('kill:' + e.kind);
   if (!e.boss && rng() < tune.food_drop) dropPickup('food', e.x, e.y);
   if (state.stats.kills >= 40) unlock('corrode');
-  if (state.target === e) state.target = tune.auto_retarget ? nearestEnemy(e.x, e.y) : null;
+  if (state.target === e) state.target = null;
   if (state.target && state.target.dead) state.target = null;
   if (e.boss) bossDown(e);
 }
@@ -947,10 +988,10 @@ function clearRoom(room) {
   room.cleared = true; state.stats.rooms++; state.score += 25; sfx.door(); events.push('room-clear');
   const q = state.queen;
   if (room.type === 'normal') {
-    if (room.intro && !state.hintFlags.firstEgg) { state.hintFlags.firstEgg = true; dropPickup('egg', 136, 72); }
+    if (room.intro && !state.hintFlags.firstEgg) { state.hintFlags.firstEgg = true; dropPickup(CHARS[state.char].swarm ? 'egg' : 'bigfood', 136, 72); }
     else {
       const r = rng();
-      if (r < tune.egg_drop) dropPickup('egg', 136, 72);
+      if (r < tune.egg_drop) dropPickup(CHARS[state.char].swarm ? 'egg' : 'food', 136, 72);
       else if (r < tune.egg_drop + tune.heart_drop && q.hp < q.maxHp) dropPickup('heart', 136, 72);
       else if (r < 0.85) { const n = 1 + Math.floor(rng() * 3); for (let i = 0; i < n; i++) dropPickup('food', 136, 72); }
     }
@@ -968,7 +1009,7 @@ function clearRoom(room) {
 function grantItem(id) {
   const q = state.queen, it = ITEMS[id];
   state.items.push(id); recompute(); state.score += 50;
-  banner(it.name, it.desc, COL.gold); sfx.item(); events.push('item:' + id); puff(q.x, q.y, 'gold');
+  banner(it.name, it.desc, RARITY[it.rarity][1]); sfx.item(); events.push('item:' + id); puff(q.x, q.y, 'gold');
   if (id === 'carapace') { q.maxHp += 2; q.hp = q.maxHp; }
   if (id === 'nest') for (let i = 0; i < 3; i++) addWorker('soldier', q.x, q.y);
   if (id === 'fireeggs') addWorker('kamikaze', q.x, q.y);
@@ -1012,7 +1053,7 @@ function updateQueen(dt) {
   const q = state.queen, m = state.mods, room = state.room;
   const mx = (down.has('KeyD') || down.has('ArrowRight') ? 1 : 0) - (down.has('KeyA') || down.has('ArrowLeft') ? 1 : 0);
   const my = (down.has('KeyS') || down.has('ArrowDown') ? 1 : 0) - (down.has('KeyW') || down.has('ArrowUp') ? 1 : 0);
-  let sp = tune.queen_speed * m.speedMul;
+  let sp = tune.queen_speed * m.speedMul * (CHARS[state.char].speedMul || 1);
   if (state.webs.some(w => Math.hypot(w.x - q.x, w.y - q.y) < w.r)) sp *= tune.web_slow;
   let vx = 0, vy = 0;
   if (mx || my) { const l = Math.hypot(mx, my); vx = mx / l * sp; vy = my / l * sp; }
@@ -1038,22 +1079,36 @@ function updateQueen(dt) {
   for (const d in exits) if (exits[d] && doorOpen(room, d)) { state.trans = { from: room, to: room.doors[d], d, t: 0 }; events.push('door:' + d); return; }
   // acid on the target
   q.fireCd -= dt;
-  const tgt = validTarget();
-  if (tgt && q.fireCd <= 0) {
-    q.fireCd = tune.acid_interval * m.rateMul;
+  const tgt = validTarget(), C = CHARS[state.char], rage = state.rageT > 0;
+  if (tgt && !C.acid && speed <= 1) q.dir = Math.atan2(tgt.y - q.y, tgt.x - q.x);
+  if (tgt && C.acid && q.fireCd <= 0) {
+    q.fireCd = (C.spray ? tune.legion_interval : tune.acid_interval) * m.rateMul * (rage ? 0.7 : 1);
     const a = Math.atan2(tgt.y - q.y, tgt.x - q.x);
     if (speed <= 1) q.dir = a;
-    for (const da of m.split ? [-0.21, 0, 0.21] : [0]) {
-      state.shots.push({ x: q.x + Math.cos(a) * 7, y: q.y + Math.sin(a) * 7, vx: Math.cos(a + da) * tune.acid_speed, vy: Math.sin(a + da) * tune.acid_speed, dmg: tune.acid_damage * m.dmgMul, life: tune.acid_life, bounce: m.bounce, pierce: m.pierce, hit: [] });
+    let fan = [0];
+    if (C.spray) { fan = []; const n = tune.legion_pellets; for (let i = 0; i < n; i++) fan.push(n > 1 ? -tune.legion_spread + 2 * tune.legion_spread * i / (n - 1) : 0); }
+    if (m.split) fan.push(...(C.spray ? [-tune.legion_spread - 0.2, tune.legion_spread + 0.2] : [-0.21, 0.21]));
+    const dirs = fan.map(f => a + f);
+    if (m.back) dirs.push(a + Math.PI);
+    const dmg = (C.spray ? tune.legion_damage : tune.acid_damage) * m.dmgMul * (rage ? 1.6 : 1);
+    const life = (C.spray ? tune.legion_life : tune.acid_life) * m.rangeMul, sp2 = tune.acid_speed * m.rangeSpeed;
+    for (const d of dirs) for (const off of m.double ? [-3, 3] : [0]) {
+      const px = -Math.sin(d) * off, py = Math.cos(d) * off;
+      state.shots.push({ x: q.x + Math.cos(d) * 7 + px, y: q.y + Math.sin(d) * 7 + py, vx: Math.cos(d) * sp2, vy: Math.sin(d) * sp2, dmg, life, bounce: m.bounce, pierce: m.pierce, hit: [] });
     }
     sfx.spit();
+  }
+  if (m.orbit) { // the orbiting drop
+    const ox = q.x + Math.cos(state.t * 3.2) * 17, oy = q.y + Math.sin(state.t * 3.2) * 17;
+    for (const h of hittables()) if (Math.hypot(h.x - ox, h.y - oy) < h.r + 4 && !(h.ref.orbitT > state.t)) { h.ref.orbitT = state.t + 0.35; hurtEnemy(h.ref, tune.orbit_damage, 'orbit'); puff(ox, oy, 'acid'); }
+    for (let i = state.eshots.length - 1; i >= 0; i--) if (Math.hypot(state.eshots[i].x - ox, state.eshots[i].y - oy) < 5) { puff(ox, oy, 'acid'); state.eshots.splice(i, 1); }
   }
 }
 function updateWorkers(dt) {
   const q = state.queen, m = state.mods, tgt = validTarget(), fighting = state.enemies.length > 0;
   let n = 0;
   for (const w of state.workers) {
-    w.cd -= dt; w.bite = Math.max(0, (w.bite || 0) - dt);
+    w.cd -= dt; w.bite = Math.max(0, (w.bite || 0) - dt); w.inv = Math.max(0, w.inv - dt);
     let gx, gy, sp = tune.worker_speed * m.workerSpeedMul;
     if (w.regrow > 0) { // the kamikaze grows back as a larva on the queen's back
       w.regrow -= dt; gx = q.x - Math.cos(q.dir) * 6; gy = q.y - Math.sin(q.dir) * 6;
@@ -1096,7 +1151,7 @@ function updateEnemy(e, dt) {
   e.flash = Math.max(0, e.flash - dt); e.corrodeT -= dt; e.slowT -= dt;
   if (e.spawnT > 0) { e.spawnT -= dt; return; }
   const slow = (e.slowT > 0 ? 0.6 : 1) * (state.floor === 2 ? tune.floor2_speed : 1);
-  const dx = q.x - e.x, dy = q.y - e.y, dq = Math.hypot(dx, dy) || 1, aq = Math.atan2(dy, dx);
+  const pr = preyFor(e), dx = pr.x - e.x, dy = pr.y - e.y, dq = Math.hypot(dx, dy) || 1, aq = Math.atan2(dy, dx), dQ = Math.hypot(q.x - e.x, q.y - e.y);
   e.cd -= dt; e.shake = false;
   let vx = 0, vy = 0;
   if (e.kind === 'termite') { // walks in, winds up, charges in a straight line
@@ -1118,7 +1173,7 @@ function updateEnemy(e, dt) {
   } else if (e.kind === 'spider') { // hops around the queen and leaves sticky webs
     if (e.st !== 'hop') {
       e.t -= dt;
-      if (e.t <= 0) { const a = rng() * Math.PI * 2, r = 22 + rng() * 40; e.hx = clamp(q.x + Math.cos(a) * r, 10, 262); e.hy = clamp(q.y + Math.sin(a) * r, 10, 134); e.st = 'hop'; e.t = 0.8; }
+      if (e.t <= 0) { const a = rng() * Math.PI * 2, r = 22 + rng() * 40; e.hx = clamp(pr.x + Math.cos(a) * r, 10, 262); e.hy = clamp(pr.y + Math.sin(a) * r, 10, 134); e.st = 'hop'; e.t = 0.8; }
     } else {
       e.t -= dt; const hx = e.hx - e.x, hy = e.hy - e.y, hd = Math.hypot(hx, hy);
       if (hd < 4 || e.t <= 0) { e.st = 'pause'; e.t = 0.45 + rng() * 0.4; if (++e.hops % 2 === 0) state.webs.push({ x: e.x, y: e.y, r: 11, life: tune.web_life }); }
@@ -1131,7 +1186,8 @@ function updateEnemy(e, dt) {
     if (hitW && e.st === 'charge') { e.st = 'walk'; e.cd = 1.4 + rng() * 0.6; puff(e.x, e.y, 'dust'); }
     if (hitW && e.st === 'hop') e.t = 0;
   } else if (e.kind === 'nasute' || e.kind === 'beetle') e.dir = aq;
-  if (dq < e.r + q.r - 1) hurtQueen(tune.enemy_contact);
+  if (dQ < e.r + q.r - 1) hurtQueen(tune.enemy_contact);
+  antContact(e.x, e.y, e.r);
 }
 function updateCenti(b, dt) {
   const q = state.queen;
@@ -1160,6 +1216,7 @@ function updateCenti(b, dt) {
   if (b.phase === 2) { b.ringCd -= dt; if (b.ringCd <= 0) { b.ringCd = 3.2; for (let i = 0; i < 8; i++) fireShot(b.x, b.y, i * Math.PI / 4 + b.dir, 60, 'venom'); sfx.glue(); } }
   if (Math.hypot(q.x - b.x, q.y - b.y) < b.r + q.r) hurtQueen(1);
   for (const s of b.segs) if (Math.hypot(q.x - s.x, q.y - s.y) < 5 + q.r) hurtQueen(1);
+  antContact(b.x, b.y, b.r); for (const s of b.segs) antContact(s.x, s.y, 5);
 }
 function updateTQueen(b, dt) {
   const q = state.queen;
@@ -1186,6 +1243,7 @@ function updateTQueen(b, dt) {
     while (b.spiralAcc >= 0.14) { b.spiralAcc -= 0.14; b.spiralA += 0.45; fireShot(b.x, b.y, b.spiralA, 55, 'glue'); fireShot(b.x, b.y, b.spiralA + Math.PI, 55, 'glue'); }
   }
   if (Math.hypot(q.x - b.x, q.y - b.y) < b.r + q.r) hurtQueen(1);
+  antContact(b.x, b.y, b.r);
 }
 function separate() {
   const es = state.enemies;
@@ -1212,6 +1270,9 @@ function updateShots(dt) {
       if (s.hit.includes(h.ref) || Math.hypot(h.x - s.x, h.y - s.y) > h.r + 2) continue;
       s.hit.push(h.ref); hurtEnemy(h.ref, s.dmg, 'acid');
       if (m.corrode) h.ref.corrodeT = 3;
+      if (m.sticky) h.ref.slowT = 2;
+      if (m.heavy && !h.ref.boss && !h.ref.dead) { const sl = Math.hypot(s.vx, s.vy) || 1; moveCircle(h.ref, s.vx / sl * 5, s.vy / sl * 5, h.ref.r, room); }
+      if (m.explosive) { for (const o of hittables()) if (o.ref !== h.ref && Math.hypot(o.x - s.x, o.y - s.y) < 16 + o.r) hurtEnemy(o.ref, s.dmg * 0.5, 'blast'); puff(s.x, s.y, 'boom', 0.45); state.flashes.push({ x: s.x, y: s.y, r: 26, t: 0, max: 0.2 }); }
       if (--s.pierce <= 0) { dead = true; break; }
     }
     if (dead) {
@@ -1227,6 +1288,7 @@ function updateEShots(dt) {
     const s = state.eshots[i]; s.life -= dt; s.x += s.vx * dt; s.y += s.vy * dt;
     let dead = s.life <= 0 || solidAt(room, s.x, s.y);
     if (!dead && state.mods.guard) for (const w of state.workers) if (!w.atk && !w.regrow && Math.hypot(w.x - s.x, w.y - s.y) < 6) { dead = true; w.bite = 0.15; puff(s.x, s.y, 'heal'); break; }
+    if (!dead) for (const w of state.workers) if (!w.dead && !(w.regrow > 0) && w.inv <= 0 && Math.hypot(w.x - s.x, w.y - s.y) < s.r + 2) { hurtWorker(w, 1); dead = true; break; }
     if (!dead && Math.hypot(q.x - s.x, q.y - s.y) < s.r + q.r - 1) { hurtQueen(tune.enemy_contact); dead = q.inv > 0 || q.dashT <= 0; }
     if (dead) { if (s.life > 0) puff(s.x, s.y, 'dust'); state.eshots.splice(i, 1); }
   }
@@ -1234,6 +1296,7 @@ function updateEShots(dt) {
     const w = state.waves[i]; w.r += 95 * dt;
     const dq = Math.hypot(q.x - w.x, q.y - w.y);
     if (!w.hit && Math.abs(dq - w.r) < 4) { w.hit = true; hurtQueen(tune.enemy_contact); }
+    for (const k of state.workers) if (!k.dead && !(k.regrow > 0) && Math.abs(Math.hypot(k.x - w.x, k.y - w.y) - w.r) < 3) hurtWorker(k, 1);
     if (w.r > w.max) state.waves.splice(i, 1);
   }
 }
@@ -1307,7 +1370,7 @@ function descend() {
 function tickTimers(dt) {
   const b = state.banners[0];
   if (b && (b.t += dt) > bannerDur()) state.banners.shift();
-  state.shake = Math.max(0, state.shake - dt);
+  state.shake = Math.max(0, state.shake - dt); state.rageT = Math.max(0, state.rageT - dt);
   for (const k in state.hintT) state.hintT[k] = Math.max(0, state.hintT[k] - dt);
   if (state.clickFx && (state.clickFx.t += dt) > 0.3) state.clickFx = null;
   for (let i = state.flashes.length - 1; i >= 0; i--) if ((state.flashes[i].t += dt) > state.flashes[i].max) state.flashes.splice(i, 1);
@@ -1326,8 +1389,8 @@ function updatePlay(dt) {
   if (state.trans) { state.trans.t += dt / 0.35; if (state.trans.t >= 1) { const tr = state.trans; state.trans = null; enterRoom(tr.to, OPP[tr.d]); } return; }
   if (state.dying > 0) { state.dying -= dt; updatePuffs(dt); if (state.dying <= 0) { state.gained = 'La reine est tombée'; scene = 'over'; events.push('over'); } return; }
   if (state.winT > 0) { state.winT -= dt; updatePuffs(dt); if (state.winT <= 0) { state.gained = 'Victoire ! La colonie renaît'; scene = 'results'; events.push('win'); } return; }
-  if (mouse.clicked) handleClick();
-  if (pressed('KeyE')) layEgg();
+  updateAim();
+  if (pressed('KeyE') && CHARS[state.char].swarm) layEgg();
   updateQueen(dt);
   if (state.trans) return;
   updateWorkers(dt);
@@ -1335,6 +1398,7 @@ function updatePlay(dt) {
   separate();
   updateShots(dt); updateEShots(dt); updateFloorFx(dt); updatePickups(dt); updatePedestals(); updateHatching(dt); updatePuffs(dt);
   state.enemies = state.enemies.filter(e => !e.dead);
+  state.workers = state.workers.filter(w => !w.dead);
   if (state.target && state.target.kind !== 'wall' && !state.enemies.includes(state.target)) state.target = null;
   checkClear(dt);
   if (state.room.trapdoor && Math.hypot(state.queen.x - 136, state.queen.y - 96) < 8) { state.fade = { t: 0, done: false }; sfx.fall(); events.push('descend'); }
@@ -1460,7 +1524,7 @@ function drawWorld(room, sx, sy) {
   for (const wk of state.workers) list.push({ y: wk.y, f: () => {
     if (wk.regrow > 0) { blit(fig('larva', dir8(q.dir)), X + wk.x, Y + wk.y); return; }
     ctx.drawImage(shadowSpr(5), Math.round(X + wk.x - 5), Math.round(Y + wk.y + 2));
-    blit(fig(wk.kind, dir8(wk.dir), Math.floor(wk.walk) % 2, wk.bite > 0), X + wk.x, Y + wk.y);
+    blit(fig(wk.kind, dir8(wk.dir), Math.floor(wk.walk) % 2, wk.bite > 0 || (wk.inv > 0 && Math.floor(state.t * 14) % 2 === 0)), X + wk.x, Y + wk.y);
   } });
   list.push({ y: q.y, f: () => {
     if (q.inv > 0 && Math.floor(state.t * 12) % 2 && !state.dying) return;
@@ -1487,6 +1551,11 @@ function drawEmissive(sx, sy) { // drawn after the light: acid, threats and trea
     if (big) { ctx.fillStyle = '#b8ff3c'; ctx.fillRect(x - 2, y, 1, 1); ctx.fillRect(x + 2, y, 1, 1); ctx.fillRect(x, y - 2, 1, 1); ctx.fillRect(x, y + 2, 1, 1); }
     if (m.homing) { ctx.fillStyle = '#5fb82a'; ctx.fillRect(Math.round(x - s.vx * 0.03), Math.round(y - s.vy * 0.03), 1, 1); }
   }
+  if (m.orbit && !state.dying) {
+    const q = state.queen, ox = Math.round(X + q.x + Math.cos(state.t * 3.2) * 17), oy = Math.round(Y + q.y + Math.sin(state.t * 3.2) * 17);
+    ctx.fillStyle = COL.out; ctx.fillRect(ox - 3, oy - 2, 7, 5); ctx.fillRect(ox - 2, oy - 3, 5, 7);
+    ctx.fillStyle = '#5fb82a'; ctx.fillRect(ox - 2, oy - 2, 5, 5); ctx.fillStyle = '#b8ff3c'; ctx.fillRect(ox - 1, oy - 2, 3, 4); ctx.fillStyle = '#f4ffd0'; ctx.fillRect(ox - 1, oy - 1, 1, 1);
+  }
   for (const s of state.eshots) {
     const x = Math.round(X + s.x), y = Math.round(Y + s.y), venom = s.kind === 'venom';
     ctx.fillStyle = COL.out; ctx.fillRect(x - 2, y - 3, 5, 7); ctx.fillRect(x - 3, y - 2, 7, 5);
@@ -1499,34 +1568,51 @@ function drawEmissive(sx, sy) { // drawn after the light: acid, threats and trea
     for (let a = 0; a < Math.PI * 2; a += 0.8 / w.r) ctx.fillRect(Math.round(X + w.x + Math.cos(a) * w.r), Math.round(Y + w.y + Math.sin(a) * w.r * 0.8), 1, 1);
   }
   drawPuffs(X, Y);
+  let near = null;
   for (const p of room.pedestals) { // items float and glow above their stone
     const bob = Math.round(Math.sin(state.t * 3 + p.x) * 1.5), sold = p.sold;
     if (sold) continue;
     const ic = p.kind === 'item' || p.what === 'item' ? icon(p.item) : p.what === 'egg' ? fig('egg') : heartSpr(2);
     blit(ic, X + p.x, Y + p.y - 9 + bob);
     if (p.kind === 'shop') { const t = String(p.price); blit(fig('food'), X + p.x - tw(t) / 2 - 4, Y + p.y + 11); text(t, X + p.x + 2, Y + p.y + 8, 1, state.food >= p.price ? COL.ui : COL.dim, 'center'); }
-    if (Math.hypot(state.queen.x - p.x, state.queen.y - p.y) < 32 && (p.kind === 'item' || p.what === 'item')) {
-      const name = ITEMS[p.item].name, half = tw(name) / 2;
-      text(name, clamp(X + p.x, 42 + half, 342 - half), Y + p.y - 26, 1, COL.gold, 'center');
+    if (p.kind === 'item' || p.what === 'item') { // rarity-coloured corners, and the nearest item's card
+      const ix = Math.round(X + p.x), iy = Math.round(Y + p.y - 9 + bob);
+      ctx.fillStyle = RARITY[ITEMS[p.item].rarity][1];
+      for (const [cx, cy] of [[-9, -9], [9, -9], [-9, 9], [9, 9]]) { ctx.fillRect(cx < 0 ? ix + cx : ix + cx - 2, iy + cy, 3, 1); ctx.fillRect(ix + cx, cy < 0 ? iy + cy : iy + cy - 2, 1, 3); }
+      const d = Math.hypot(state.queen.x - p.x, state.queen.y - p.y);
+      if (d < 48 && (!near || d < near.d)) near = { p, d };
     }
   }
   const tgt = validTarget();
   if (tgt) drawReticle(X + tgt.x, Y + tgt.y, tgt.r + 4 + (Math.floor(state.t * 6) % 2), tgt.kind === 'wall' ? COL.teal : Math.floor(state.t * 4) % 2 ? COL.red : COL.gold);
   if (state.clickFx) { const c = state.clickFx; drawReticle(X + c.x, Y + c.y, 2 + c.t * 14, c.ok ? COL.gold : COL.dim); }
   ctx.restore();
+  if (near && !state.banners.length) itemPanel(near.p);
+}
+function itemPanel(p) { // what an item does, before you take it, in the top corner away from it
+  const it = ITEMS[p.item], [rn, rc] = RARITY[it.rarity], lines = wrap(it.desc, 26), shop = p.kind === 'shop';
+  const w = 170, h = 30 + lines.length * 9 + (shop ? 10 : 0), x = p.x > 136 ? 44 : 340 - w, y = 44;
+  panel(x, y, w, h, rc);
+  ctx.drawImage(icon(p.item), x + 4, y + 4);
+  text(it.name, x + 21, y + 5, 1, rc);
+  text(rn, x + 21, y + 15, 1, COL.dim);
+  lines.forEach((l, i) => text(l, x + 5, y + 27 + i * 9, 1, COL.ui));
+  if (shop) text('Prix : ' + p.price + ' nourriture', x + 5, y + 28 + lines.length * 9, 1, state.food >= p.price ? COL.gold : COL.dim);
 }
 function drawHUD() {
   const q = state.queen, m = state.mods;
   const hearts = Math.ceil(q.maxHp / 2);
   for (let i = 0; i < hearts; i++) ctx.drawImage(heartSpr(clamp(q.hp - i * 2, 0, 2)), 5 + (i % 8) * 9, 4 + Math.floor(i / 8) * 9);
   blit(fig('bigfood'), 10, 22); text(String(state.food), 17, 19);
-  blit(fig('soldier', 6), 44, 22); text(state.workers.length + '/' + tune.worker_cap, 52, 19);
+  const C = CHARS[state.char];
+  if (C.swarm || state.workers.length) { blit(fig('soldier', 6), 44, 22); text(state.workers.length + '/' + tune.worker_cap, 52, 19); }
   const ready = q.dashCd <= 0, k = ready ? 1 : 1 - q.dashCd / (tune.dash_cooldown * m.dashCdMul);
   ctx.fillStyle = COL.out; ctx.fillRect(88, 20, 24, 5); ctx.fillStyle = '#2a1e26'; ctx.fillRect(89, 21, 22, 3);
   ctx.fillStyle = ready ? COL.gold : '#9c7a3a'; ctx.fillRect(89, 21, Math.round(22 * clamp(k, 0, 1)), 3);
   const cost = layCost(), can = state.food >= cost && state.workers.length + state.hatching.length < tune.worker_cap;
-  text('E : pondre (' + cost + ')', 5, 30, 1, can ? COL.green : '#5c5048');
-  state.items.forEach((id, i) => ctx.drawImage(icon(id), 118 + (i % 16) * 13, 2 + Math.floor(i / 16) * 13));
+  if (C.swarm) text('E : pondre (' + cost + ')', 5, 30, 1, can ? COL.green : '#5c5048'); else text(C.name, 5, 30, 1, COL.dim);
+  if (state.rageT > 0) text('Rage', 8 + Math.min(8, Math.ceil(q.maxHp / 2)) * 9, 5, 1, COL.red);
+  state.items.forEach((id, i) => { const x = 118 + (i % 16) * 13, y = 2 + Math.floor(i / 16) * 13; ctx.drawImage(icon(id), x, y); ctx.fillStyle = RARITY[ITEMS[id].rarity][1]; ctx.fillRect(x + 2, y + 13, 10, 1); });
   if (!state.items.length) text('Objets : aucun', 118, 8, 1, '#5c5048');
   text(FLOOR_NAME[state.floor], 118, 31, 1, COL.dim);
   // minimap
@@ -1545,13 +1631,13 @@ function drawHUD() {
 }
 function hintText() {
   const room = state.room, q = state.queen;
-  if (!state.hintFlags.targeted && state.enemies.length && room.type !== 'boss') return 'Clique sur un ennemi : la reine crache, l\'essaim attaque';
+  if (!state.hintFlags.targeted && state.enemies.length && room.type !== 'boss') return CHARS[state.char].swarm ? 'Maintiens le clic : l\'essaim attaque près de ta souris' : 'Maintiens le clic : tu vises l\'ennemi près de ta souris';
   if (state.hintT.dash > 0) return 'Espace : dash pour esquiver';
   if (state.hintT.full > 0) return 'Ton essaim est au complet';
   if (state.hintT.poor > 0) return 'Pas assez de nourriture';
   if (state.hintT.heart > 0) return 'Tu es déjà en pleine forme';
-  if (!state.hintFlags.laid && state.food >= layCost() && state.workers.length < tune.worker_cap) return 'E : pondre un oeuf (' + layCost() + ' nourriture)';
-  if (state.wall && !state.wall.done && dist(q, state.wall) < 60) return 'Ce mur sonne creux... clique dessus';
+  if (CHARS[state.char].swarm && !state.hintFlags.laid && state.food >= layCost() && state.workers.length < tune.worker_cap) return 'E : pondre un oeuf (' + layCost() + ' nourriture)';
+  if (state.wall && !state.wall.done && dist(q, state.wall) < 60) return 'Ce mur sonne creux... vise-le';
   return '';
 }
 function drawOverlays() {
@@ -1593,7 +1679,7 @@ function drawPlay() {
 function drawCursor() {
   if (mouse.x < 0 || mouse.y < 0) return;
   const x = Math.round(mouse.x), y = Math.round(mouse.y);
-  const hov = scene === 'play' && state && !state.trans && pickAt(mouse.x - OX, mouse.y - OY);
+  const hov = scene === 'play' && state && mouse.down && !!state.target;
   const c = hov ? COL.red : COL.ui;
   for (const [col, o] of [[COL.out, 1], [c, 0]]) {
     ctx.fillStyle = col;
@@ -1602,11 +1688,11 @@ function drawCursor() {
   if (hov) { ctx.fillStyle = COL.red; ctx.fillRect(x, y, 1, 1); }
 }
 const TITLE_ROOM = { id: 777, floor: 1, type: 'start', doors: { w: { type: 'normal' }, e: { type: 'normal' } }, grid: SPECIAL.start, mush: mushOf(SPECIAL.start), bg: null };
-const CONTROLS = ['ZQSD / WASD : bouger', 'Clic sur un ennemi : le cibler', 'Espace : dash', 'E : pondre un oeuf', 'P : pause    M : muet'];
+const CONTROLS = ['ZQSD / WASD : bouger', 'Maintiens le clic : viser', 'Espace : dash', 'E : pondre (la Reine)', 'P : pause    M : muet'];
 function drawProcession(t, X, Y) { // the queen and her swarm cross the title room
   const lead = ((t * 34) % 420) - 60, kinds = ['soldier', 'soldier', 'nurse', 'kamikaze', 'carrier'];
   kinds.forEach((k, i) => { const x = lead - 18 - i * 13, y = 72 + Math.sin(t * 3 + i) * 3; blit(fig(k, 0, Math.floor(t * 8 + i) % 2), X + x, Y + y); });
-  blit(queenSprite(0, Math.floor(t * 6) % 2, false), X + lead, Y + 72);
+  blit(queenSprite(0, Math.floor(t * 6) % 2, false, 'reine', true), X + lead, Y + 72);
   return lead;
 }
 function overPanel(title, col, lines, foot) {
@@ -1634,9 +1720,9 @@ const scenes = {
     draw() {
       ctx.drawImage(frameImg(), 0, 0); shade(0, 0, W, H, 1);
       text('Les figures de la fourmilière', W / 2, 10, 1, COL.gold, 'center');
-      const row1 = [['Reine', () => queenSprite(6, 0, false)], ['Soldate', () => fig('soldier', 6)], ['Soigneuse', () => fig('nurse', 6)], ['Kamikaze', () => fig('kamikaze', 6)], ['Porteuse', () => fig('carrier', 6)], ['Pot-de-|miel', () => fig('honeypot', 6)], ['Larve', () => fig('larva', 6)]];
+      const row1 = [['Cracheuse', () => queenSprite(6, 0, false, 'cracheuse', true)], ['Reine', () => queenSprite(6, 0, false, 'reine', true)], ['Légion-|naire', () => queenSprite(6, 0, false, 'legionnaire', true)], ['Soldate', () => fig('soldier', 6)], ['Soigneuse', () => fig('nurse', 6)], ['Kamikaze', () => fig('kamikaze', 6)], ['Porteuse', () => fig('carrier', 6)]];
       row1.forEach(([n, s], i) => { const x = 30 + i * 54; blit(s(), x, 52); n.split('|').forEach((l, j) => text(l, x, 68 + j * 9, 1, COL.ui, 'center')); });
-      const row2 = [['Termite|ouvrière', 'termite', 36, 6], ['Termite|nasute', 'nasute', 92, 6], ['Scarabée|blindé', 'beetle', 148, 6], ['Araignée', 'spider', 204, 6], ['Cloporte|marchand', 'merchant', 260, 2]];
+      const row2 = [['Termite|ouvrière', 'termite', 30, 6], ['Termite|nasute', 'nasute', 82, 6], ['Scarabée|blindé', 'beetle', 134, 6], ['Araignée', 'spider', 186, 6], ['Cloporte|marchand', 'merchant', 238, 2], ['Pot-de-|miel', 'honeypot', 290, 6], ['Larve', 'larva', 342, 6]];
       row2.forEach(([n, k, x, d]) => { blit(fig(k, d), x, 108); n.split('|').forEach((l, j) => text(l, x, 124 + j * 9, 1, COL.ui, 'center')); });
       for (let i = 4; i >= 1; i--) blit(fig('centiSeg', 0, i % 2), 150 - i * 9, 172);
       blit(fig('centiHead', 0), 150, 172); text('Scolopendre', 130, 186, 1, COL.ui, 'center');
@@ -1646,7 +1732,7 @@ const scenes = {
   title: {
     update(dt) {
       state.t += dt;
-      if (pressed('Enter') || pressed('Space') || mouse.clicked) { reset(); scene = 'play'; events.push('start'); }
+      if (pressed('Enter') || pressed('Space') || mouse.clicked) { scene = 'select'; events.push('select'); }
     },
     draw() {
       ctx.drawImage(frameImg(), 0, 0);
@@ -1661,6 +1747,29 @@ const scenes = {
       CONTROLS.forEach((c, i) => text(c, W / 2, 109 + i * 10, 1, i === 1 ? COL.gold : COL.ui, 'center'));
       if (Math.floor(state.t * 2) % 2 === 0) text('Entrée ou clic : commencer', W / 2, 178, 1, COL.green, 'center');
       text('Objets débloqués : ' + unlocked.size + ' / ' + Object.keys(ITEMS).length, W / 2, 196, 1, COL.dim, 'center');
+    },
+  },
+  select: {
+    update(dt) {
+      state.t += dt;
+      if (pressed('KeyA') || pressed('ArrowLeft')) selIndex = (selIndex + 2) % 3;
+      if (pressed('KeyD') || pressed('ArrowRight')) selIndex = (selIndex + 1) % 3;
+      if (mouse.clicked && mouse.y > 48 && mouse.y < 194) { const i = Math.floor((mouse.x - 12) / 124); if (i >= 0 && i < 3) { if (i === selIndex) { newRun(CHAR_IDS[i]); return; } selIndex = i; } }
+      if (pressed('Enter') || pressed('Space')) newRun(CHAR_IDS[selIndex]);
+    },
+    draw() {
+      ctx.drawImage(frameImg(), 0, 0);
+      text('Choisis ta fourmi', W / 2, 13, 2, COL.gold, 'center');
+      CHAR_IDS.forEach((id, i) => {
+        const C = CHARS[id], x = 12 + i * 124, y = 48, on = i === selIndex, cx = x + 57;
+        panel(x, y, 114, 146, on ? COL.gold : COL.edge);
+        const s = queenSprite(6, on ? Math.floor(state.t * 6) % 2 : 0, false, id, true);
+        ctx.drawImage(s, cx - s.width, y + 6 + (on ? Math.round(Math.sin(state.t * 4)) : 0), s.width * 2, s.height * 2);
+        text(C.name, cx, y + 70, 1, on ? COL.gold : COL.ui, 'center');
+        for (let k = 0; k < C.hearts; k++) ctx.drawImage(heartSpr(2), cx - C.hearts * 5 + k * 10, y + 82);
+        C.lines.forEach((l, j) => text(l, cx, y + 98 + j * 10, 1, COL.ui, 'center'));
+      });
+      if (Math.floor(state.t * 2) % 2 === 0) text('Gauche / droite puis Entrée, ou clic', W / 2, 203, 1, COL.green, 'center');
     },
   },
   play: {
@@ -1681,12 +1790,12 @@ const scenes = {
     },
   },
   over: {
-    update(dt) { state.t += dt; if (pressed('KeyR') || pressed('Enter') || mouse.clicked) newRun(); },
-    draw() { drawPlay(); overPanel(state.gained || 'Game over', COL.red, runLines(), 'R ou Entrée : nouvelle partie'); },
+    update(dt) { state.t += dt; if (pressed('KeyR') || mouse.clicked) newRun(); else if (pressed('Enter')) scene = 'select'; },
+    draw() { drawPlay(); overPanel(state.gained || 'Game over', COL.red, runLines(), 'R : rejouer · Entrée : changer de fourmi'); },
   },
   results: {
-    update(dt) { state.t += dt; if (pressed('Enter') || pressed('KeyR') || mouse.clicked) newRun(); },
-    draw() { drawPlay(); overPanel('Victoire !', COL.gold, [['La colonie renaît. Score : ' + state.score, COL.gold]].concat(runLines()), 'Entrée : rejouer'); },
+    update(dt) { state.t += dt; if (pressed('KeyR') || mouse.clicked) newRun(); else if (pressed('Enter')) scene = 'select'; },
+    draw() { drawPlay(); overPanel('Victoire !', COL.gold, [['La colonie renaît. Score : ' + state.score, COL.gold]].concat(runLines()), 'R : rejouer · Entrée : changer de fourmi'); },
   },
 };
 
@@ -1716,6 +1825,7 @@ window.game = {
   press(code) { hit.add(code); },
   hold(code, on) { on ? down.add(code) : down.delete(code); },
   click(x, y) { mouse.x = x; mouse.y = y; mouse.clicked = true; }, // logical 384 x 216 coordinates
+  aim(x, y, on) { mouse.x = x; mouse.y = y; mouse.down = on; }, // hold or release the aim button
   get events() { return events; }, // the loop steps; a check empties it
   step(n = 1, draw = true, alpha = 1) {
     for (let i = 0; i < n; i++) step();
