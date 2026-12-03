@@ -702,6 +702,12 @@ const LEGS := {
 	"hero_feu": {"hips": [-0.22, -0.148, -0.077], "half": 0.07, "reach": 0.34, "ant": -0.44, "col": Color("#c2481a")},
 	"hero_moissonneuse": {"hips": [-0.217, -0.147, -0.077], "half": 0.07, "reach": 0.34, "ant": -0.44, "col": Color("#7a4a22")},
 	"hero_tisserande": {"hips": [-0.22, -0.148, -0.077], "half": 0.07, "reach": 0.34, "ant": -0.44, "col": Color("#cdb48a")},
+	"worker_soldier": {"hips": [-0.025, 0.033, 0.091], "half": 0.06, "reach": 0.32, "ant": -0.251, "col": Color("#9a4428")},
+	"worker_kamikaze": {"hips": [-0.217, -0.147, -0.076], "half": 0.07, "reach": 0.34, "ant": -0.44, "col": Color("#9a3a20")},
+	"worker_nurse": {"hips": [-0.18, -0.106, -0.031], "half": 0.07, "reach": 0.34, "ant": -0.44, "col": Color("#6f9a6a")},
+	"worker_carrier": {"hips": [-0.213, -0.145, -0.077], "half": 0.07, "reach": 0.34, "ant": -0.44, "col": Color("#7a4a22")},
+	"worker_honeypot": {"hips": [-0.217, -0.147, -0.076], "half": 0.07, "reach": 0.34, "ant": -0.44, "col": Color("#7a4a22")},
+	"enemy_termite": {"hips": [-0.155, -0.102, -0.048], "half": 0.06, "reach": 0.34, "ant": -0.41, "col": Color("#c99a5a")},
 }
 const OUTLINE := Color("#2a1608")
 
@@ -722,20 +728,23 @@ func _draw_sprite(ci: CanvasItem, tex: Texture2D, x: float, y: float, ang: float
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
-## Six two-segment legs, alternating tripods (front-left, mid-right, back-left move together).
+## Two-segment legs, one pair per hip, alternating gait (front-left, mid-right, back-left move together).
+## Optional LEGS keys: "spread" [front, back] leg angles in radians.
 func _draw_legs(ci: CanvasItem, lg: Dictionary, walk: float, size: float, mod: Color) -> void:
 	var w_out = size * 0.13
 	var w_in = size * 0.06
 	var col = lg.col * mod
 	var segs = []
-	for i in 3:
+	var n = lg.hips.size()
+	var sp = lg.get("spread", [-0.55, 0.6])
+	for i in n:
 		for side in [-1, 1]:
 			var tripod = (i + (0 if side < 0 else 1)) % 2
 			var ph = walk * PI + tripod * PI
 			var swing = sin(ph) * 0.09
 			var lift = maxf(0.0, cos(ph)) * 0.03
 			var hip = Vector2(side * lg.half, lg.hips[i])
-			var spread = [-0.55, 0.0, 0.6][i]
+			var spread = lerpf(sp[0], sp[1], float(i) / maxf(1.0, n - 1.0))
 			var r = lg.reach - lift
 			var foot = hip + Vector2(side * r * cos(spread) * 0.9, r * sin(spread) + swing)
 			var knee = hip + Vector2(side * r * 0.5, (foot.y - hip.y) * 0.3 - 0.07)
