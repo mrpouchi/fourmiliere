@@ -65,6 +65,8 @@ func play(name: String) -> void:
 	var p := _players[_next]
 	_next = (_next + 1) % _players.size()
 	p.stream = _streams[name]
+	# small random pitch on frequent sounds so repeats don't sound mechanical
+	p.pitch_scale = randf_range(1.0 - Cfg.v("sfx_pitch_jitter"), 1.0 + Cfg.v("sfx_pitch_jitter")) if name in ["spit", "hit", "kill", "hatch", "pickup"] else 1.0
 	p.play()
 
 
