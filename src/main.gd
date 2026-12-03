@@ -1619,6 +1619,17 @@ func _draw_hud_smooth(ci: CanvasItem) -> void:
 			for i in ceili(q.max_hp / 2.0):
 				@warning_ignore("integer_division")
 				_heart(ci, Vector2(9 + (i % 8) * 10, 8 + (i / 8) * 10), 8 * (beat if i == 0 else 1.0), clampi(q.hp - i * 2, 0, 2))
+			if not game.banners.is_empty() and game.trans == null and game.room.type == "boss" and game.banners[0].sub in Content.BOSS_SUB.values():
+				var bn: Dictionary = game.banners[0]
+				var bk = "centiHead" if game.room.boss_kind == "centi" else game.room.boss_kind
+				var sp = SPRITES.get(bk)
+				if sp != null and _sprite(sp[0]) != null:
+					var k_in = minf(1.0, bn.t / 0.35)
+					var fade = clampf((bn.dur - bn.t) / 0.4, 0.0, 1.0)
+					var c = Vector2(W / 2.0, 126)
+					ci.draw_circle(c, 34, Color(0, 0, 0, 0.45 * fade), true, -1.0, true)
+					ci.draw_arc(c, 34, 0, TAU, 48, Color(0.9, 0.2, 0.15, 0.7 * fade), 1.5, true)
+					_draw_sprite(ci, _sprite(sp[0]), c.x, c.y, -PI / 2 if bk != "tqueen" else 0.0, 56 * (1.35 - 0.35 * k_in), t * 6, false, bk != "tqueen", sp[0], Color(1, 1, 1, fade))
 			if scene == "over" or scene == "results":
 				var n_lines = _run_lines(game).size() + (1 if scene == "results" else 0)
 				var top = roundf(H / 2.0 - (40.0 + n_lines * 10 + 14) / 2.0) + 10
