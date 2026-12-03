@@ -7,13 +7,10 @@ resizes so the longest side is --size pixels.
 import sys
 from PIL import Image
 
-def main():
-    args = sys.argv[1:]
-    src, dst = args[0], args[1]
-    size = int(args[args.index("--size") + 1]) if "--size" in args else 128
-    key = args[args.index("--key") + 1] if "--key" in args else "00ff00"
+def key_image(im, key="00ff00", size=128):
+    """Returns im (PIL) with the key colour removed, cropped and resized to size on its longest side."""
     kr, kg, kb = (int(key[i:i + 2], 16) for i in (0, 2, 4))
-    im = Image.open(src).convert("RGBA")
+    im = im.convert("RGBA")
     px = im.load()
     w, h = im.size
     for y in range(h):
@@ -35,8 +32,17 @@ def main():
     if box:
         im = im.crop(box)
     s = size / max(im.size)
-    im = im.resize((max(1, round(im.size[0] * s)), max(1, round(im.size[1] * s))), Image.LANCZOS)
-    im.save(dst)
-    print("ok", dst, im.size)
+    return im.resize((max(1, round(im.size[0] * s)), max(1, round(im.size[1] * s))), Image.LANCZOS)
 
-main()
+
+def main():
+    args = sys.argv[1:]
+    size = int(args[args.index("--size") + 1]) if "--size" in args else 128
+    key = args[args.index("--key") + 1] if "--key" in args else "00ff00"
+    im = key_image(Image.open(args[0]), key, size)
+    im.save(args[1])
+    print("ok", args[1], im.size)
+
+
+if __name__ == "__main__":
+    main()
