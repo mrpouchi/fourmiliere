@@ -410,9 +410,9 @@ func _pointer() -> Vector2:
 
 func _music() -> void:
 	if scene in ["play", "pause"] and game != null and not game.won:
-		sound.music("boss" if game.boss != null else ("fight" if not game.enemies.is_empty() else "calm"))
+		sound.music("boss" if game.boss != null else ("shop" if game.room.type == "shop" else "explore"))
 	else:
-		sound.music("calm")
+		sound.music("win" if scene == "results" else "menu")
 
 
 var _nl := 0

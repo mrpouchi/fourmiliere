@@ -1,7 +1,8 @@
 class_name Sound
 extends Node
-## Chiptune sound effects and music, synthesised at start-up (no audio files).
-## Example: [code]sound.play("spit")[/code]; [code]sound.music("fight")[/code].
+## Chiptune sound effects synthesised at start-up, and music tracks from assets/audio/music
+## (the ambient tracks of Fièvre 21, by the same author).
+## Example: [code]sound.play("spit")[/code]; [code]sound.music("boss")[/code].
 
 const RATE := 22050
 ## Each voice: [wave, freq, dur, vol, delay, slide_to]; wave "noise" uses freq as a low-pass cutoff.
@@ -34,8 +35,10 @@ const SFX := {
 var _streams := {}
 var _players: Array[AudioStreamPlayer] = []
 var _next := 0
-var _music: AudioStreamPlayer
-var _tracks := {}
+## Music mode -> track file in assets/audio/music.
+const TRACKS := {"menu": "main", "explore": "arcana", "shop": "shop", "boss": "boss", "win": "celestial"}
+const FADE := 0.8  # seconds for a full cross-fade
+var _tracks := {}  # mode -> AudioStreamPlayer, created on first use
 var _mode := ""
 var _last_hit := 0.0
 
@@ -47,10 +50,6 @@ func _ready() -> void:
 		var p := AudioStreamPlayer.new()
 		add_child(p)
 		_players.append(p)
-	_music = AudioStreamPlayer.new()
-	add_child(_music)
-	for mode in ["calm", "fight", "boss"]:
-		_tracks[mode] = _render_music(mode)
 
 
 ## Plays the named effect on the next free voice.
@@ -70,14 +69,37 @@ func play(name: String) -> void:
 	p.play()
 
 
-## Switches the looping music to "calm", "fight" or "boss" (no-op when already playing it).
+## Cross-fades to the music of [param mode] (a key of [constant TRACKS]). Each track resumes
+## where it was paused, so moving between rooms does not restart it.
 func music(mode: String) -> void:
-	if mode == _mode:
+	if mode == _mode or not TRACKS.has(mode):
 		return
 	_mode = mode
-	_music.stream = _tracks[mode]
-	_music.volume_db = linear_to_db(maxf(0.001, Cfg.v("music_volume")))
-	_music.play()
+	if not _tracks.has(mode):
+		var stream: AudioStreamMP3 = load("res://assets/audio/music/%s.mp3" % TRACKS[mode])
+		if stream == null:
+			return
+		stream.loop = true
+		var p := AudioStreamPlayer.new()
+		p.stream = stream
+		p.volume_db = -80.0
+		add_child(p)
+		p.play()
+		_tracks[mode] = p
+	_tracks[mode].stream_paused = false
+
+
+func _process(dt: float) -> void:
+	var full: float = Cfg.v("music_volume")
+	for mode in _tracks:
+		var p: AudioStreamPlayer = _tracks[mode]
+		if p.stream_paused:
+			continue
+		var v := db_to_linear(p.volume_db)
+		v = move_toward(v, full if mode == _mode else 0.0, full * dt / FADE)
+		p.volume_db = linear_to_db(maxf(v, 0.0001))
+		if mode != _mode and v <= 0.0001:
+			p.stream_paused = true
 
 
 func _length(voices: Array) -> float:
@@ -93,7 +115,7 @@ func _render(voices: Array, length: float, buf: PackedFloat32Array = PackedFloat
 		buf.resize(n)
 	for v in voices:
 		_add_voice(buf, v)
-	return _to_wav(buf, false)
+	return _to_wav(buf)
 
 
 func _add_voice(buf: PackedFloat32Array, v: Array) -> void:
@@ -135,33 +157,7 @@ func _add_voice(buf: PackedFloat32Array, v: Array) -> void:
 		buf[k] += s * env
 
 
-func _render_music(mode: String) -> AudioStreamWAV:
-	var bpm: float = {"calm": 84.0, "fight": 118.0, "boss": 132.0}[mode]
-	var step := 60.0 / bpm / 2.0
-	var steps := 64
-	var buf := PackedFloat32Array()
-	buf.resize(int(step * steps * RATE) + 1)
-	var roots: Array = {"calm": [57, 53, 55, 52], "fight": [57, 57, 53, 55], "boss": [52, 53, 52, 51]}[mode]
-	var arp: Array = [0, 3, 6, 3] if mode == "boss" else [0, 3, 7, 12]
-	for st in steps:
-		@warning_ignore("integer_division")
-		var root: int = roots[(st / 16) % 4]
-		var s16 := st % 16
-		var at := st * step
-		if s16 % 4 == 0:
-			_add_voice(buf, ["triangle", _midi(root - 24), step * 3.5, 0.12, at, 0.0])
-		if mode != "calm" or s16 % 2 == 0:
-			_add_voice(buf, ["square", _midi(root + arp[s16 % 4]), step * 0.9, 0.03 if mode == "calm" else 0.04, at, 0.0])
-		if mode != "calm" and s16 % 4 == 2:
-			_add_voice(buf, ["noise", 6000.0, 0.03, 0.05, at, 0.0])
-	return _to_wav(buf, true)
-
-
-func _midi(m: int) -> float:
-	return 440.0 * pow(2.0, (m - 69) / 12.0)
-
-
-func _to_wav(buf: PackedFloat32Array, loop: bool) -> AudioStreamWAV:
+func _to_wav(buf: PackedFloat32Array) -> AudioStreamWAV:
 	var data := PackedByteArray()
 	data.resize(buf.size() * 2)
 	for i in buf.size():
@@ -171,8 +167,4 @@ func _to_wav(buf: PackedFloat32Array, loop: bool) -> AudioStreamWAV:
 	w.mix_rate = RATE
 	w.stereo = false
 	w.data = data
-	if loop:
-		w.loop_mode = AudioStreamWAV.LOOP_FORWARD
-		w.loop_begin = 0
-		w.loop_end = buf.size()
 	return w
