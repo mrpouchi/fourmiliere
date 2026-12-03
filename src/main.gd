@@ -115,8 +115,9 @@ func _ready() -> void:
 			_shot_path = a.substr(7)
 		elif a.begins_with("--frames="):
 			_shot_frames = int(a.substr(9))
-		elif a == "--gallery":
+		elif a.begins_with("--gallery"):
 			_gallery = true
+			_gallery_only = a.substr(10).split(",", false)
 		elif a == "--demo":
 			_demo = true
 		elif a.begins_with("--boss="):
@@ -656,8 +657,6 @@ func _draw_world(ci: CanvasItem, g: Game) -> void:
 		ci.draw_rect(Rect2(roundi(X + k.x) - 1, roundi(Y + k.y) - 1, 2, 2), Art.COL.gold)
 	for p in r.pedestals:
 		Art.blit(ci, Art.fig("pedestal"), X + p.x, Y + p.y + 2)
-	if r.merchant != null:
-		Art.blit(ci, Art.fig("merchant", 2, int(g.t * 1.5) % 2), X + r.merchant.x, Y + r.merchant.y)
 	for p in r.pickups:
 		var z = roundi(sin(p.t / 0.45 * PI) * 5) if p.t < 0.45 else 0
 		Art.blit(ci, Art.shadow(3), X + p.x, Y + p.y + 3)
@@ -681,7 +680,8 @@ const SPRITES := {
 var _ex := 0.0
 var _ey := 0.0
 var _tex_cache := {}
-var _gallery := false  # dev: --gallery shows every legged sprite walking in place
+var _gallery := false  # dev: --gallery[=prefix,...] shows legged sprites walking in place
+var _gallery_only: PackedStringArray = []
 
 
 ## The hand-drawn sprite file (res://assets/sprites/<file>.png), or null when missing.
@@ -708,6 +708,12 @@ const LEGS := {
 	"worker_carrier": {"hips": [-0.213, -0.145, -0.077], "half": 0.07, "reach": 0.34, "ant": -0.44, "col": Color("#7a4a22")},
 	"worker_honeypot": {"hips": [-0.217, -0.147, -0.076], "half": 0.07, "reach": 0.34, "ant": -0.44, "col": Color("#7a4a22")},
 	"enemy_termite": {"hips": [-0.155, -0.102, -0.048], "half": 0.06, "reach": 0.34, "ant": -0.41, "col": Color("#c99a5a")},
+	"enemy_nasute": {"hips": [-0.21, -0.16, -0.11], "half": 0.07, "reach": 0.34, "ant": null, "col": Color("#c99a5a")},
+	"enemy_beetle": {"hips": [-0.08, 0.04, 0.16], "half": 0.16, "reach": 0.4, "ant": null, "col": Color("#26345e"), "spread": [-0.6, 0.6]},
+	"enemy_spider": {"hips": [-0.33, -0.27, -0.21, -0.15], "half": 0.12, "reach": 0.62, "ant": null, "col": Color("#34343c"), "spread": [-1.1, 1.0], "w": 0.6},
+	"boss_rhino": {"hips": [0.0, 0.12, 0.24], "half": 0.16, "reach": 0.38, "ant": null, "col": Color("#7a4e30"), "spread": [-0.6, 0.6]},
+	"boss_mantis": {"hips": [-0.09, -0.02], "half": 0.05, "reach": 0.42, "ant": -0.47, "col": Color("#3f8a5a"), "spread": [0.1, 0.7]},
+	"npc_merchant": {"hips": [-0.28, -0.187, -0.093, 0.0, 0.093, 0.187, 0.28], "half": 0.2, "reach": 0.22, "ant": -0.42, "col": Color("#6e6e78"), "spread": [-0.4, 0.4], "w": 0.6},
 }
 const OUTLINE := Color("#2a1608")
 
@@ -729,10 +735,10 @@ func _draw_sprite(ci: CanvasItem, tex: Texture2D, x: float, y: float, ang: float
 
 
 ## Two-segment legs, one pair per hip, alternating gait (front-left, mid-right, back-left move together).
-## Optional LEGS keys: "spread" [front, back] leg angles in radians.
+## Optional LEGS keys: "spread" [front, back] leg angles in radians; "w" leg thickness scale.
 func _draw_legs(ci: CanvasItem, lg: Dictionary, walk: float, size: float, mod: Color) -> void:
-	var w_out = size * 0.13
-	var w_in = size * 0.06
+	var w_out = size * 0.13 * lg.get("w", 1.0)
+	var w_in = size * 0.06 * lg.get("w", 1.0)
 	var col = lg.col * mod
 	var segs = []
 	var n = lg.hips.size()
@@ -788,6 +794,8 @@ func _draw_entities(ci: CanvasItem) -> void:
 	for f in g.familiars:
 		list.append([f.y, "f", f])
 	list.append([q.y, "q", q])
+	if g.room.merchant != null:
+		list.append([g.room.merchant.y, "m", g.room.merchant])
 	list.sort_custom(func(a, b): return a[0] < b[0])
 	for it in list:
 		match it[1]:
@@ -800,6 +808,9 @@ func _draw_entities(ci: CanvasItem) -> void:
 				else:
 					Art.blit(ci, Art.shadow(5), X + wk.x, Y + wk.y + 4)
 					_fig(ci, wk.kind, X + wk.x, Y + wk.y, wk.dir, wk.walk, wk.bite > 0 or (wk.inv > 0 and int(g.t * 14) % 2 == 0))
+			"m":
+				Art.blit(ci, Art.shadow(7), X + it[2].x, Y + it[2].y + 6)
+				_fig(ci, "merchant", X + it[2].x, Y + it[2].y, PI / 2, sin(g.t * 1.3) * 0.25, false)
 			"f":
 				var f: Dictionary = it[2]
 				Art.blit(ci, Art.fig(f.kind, Art.dir8(q.dir), int(g.t * 10) % 2), X + f.x, Y + f.y)
@@ -819,7 +830,7 @@ func _draw_entities(ci: CanvasItem) -> void:
 ## Dev view: every sprite that has code-drawn legs, walking in place (row 1 game size, row 2 x2).
 func _draw_gallery(ci: CanvasItem) -> void:
 	var t = Time.get_ticks_msec() / 1000.0
-	var keys = LEGS.keys()
+	var keys = LEGS.keys().filter(func(k): return _gallery_only.is_empty() or Array(_gallery_only).any(func(p): return k.begins_with(p)))
 	var step = 304.0 / (keys.size() + 1)
 	ci.draw_rect(Rect2(40, 40, 304, 176), Color("#3a2a1c"))
 	for i in keys.size():
