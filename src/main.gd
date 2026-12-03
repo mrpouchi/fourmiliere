@@ -37,8 +37,9 @@ var hud: Node2D
 var frame_tex: ImageTexture
 var floor_base := {}
 var title_room: Game.Room
-var shx := 0
-var shy := 0
+var _hitstop := 0.0
+var shx := 0.0
+var shy := 0.0
 var touch := {"on": false, "move_id": -1, "move_origin": Vector2.ZERO, "move_pos": Vector2.ZERO, "aim_id": -1, "aim_pos": Vector2.ZERO}
 var _lights := PackedColorArray()
 var _teal := PackedFloat32Array()
@@ -194,6 +195,10 @@ func _new_run(char_name: String) -> void:
 
 
 func _on_event(name: String) -> void:
+	if name.begins_with("kill:"):
+		_hitstop = maxf(_hitstop, Cfg.v("hitstop_kill"))
+	elif name == "hurt":
+		_hitstop = maxf(_hitstop, Cfg.v("hitstop_hurt"))
 	if name == "over":
 		scene = "over"
 	elif name == "win":
@@ -346,7 +351,10 @@ func _step() -> void:
 				scene = "pause"
 			else:
 				_fill_input()
-				game.step(STEP)
+				if _hitstop > 0.0:
+					_hitstop -= STEP  # freeze the simulation for a beat on big hits
+				else:
+					game.step(STEP)
 		"pause":
 			if _hit(KEY_P) or _hit(KEY_ESCAPE) or _hit("click"):
 				scene = "play"
@@ -594,8 +602,10 @@ func _draw_world_layer(ci: CanvasItem) -> void:
 			_draw_procession(ci, t)
 		"play", "pause", "over", "results":
 			var g = game
-			shx = roundi((randf() - 0.5) * 3) if g.shake > 0 else 0
-			shy = roundi((randf() - 0.5) * 3) if g.shake > 0 else 0
+			var trauma = clampf(g.shake / Cfg.v("shake_full"), 0.0, 1.0)
+			var amp = Cfg.v("shake_px") * trauma * trauma  # trauma squared: small hits barely move, big ones punch
+			shx = amp * (sin(t * 71.0) + sin(t * 113.0) * 0.5) / 1.5
+			shy = amp * (sin(t * 89.0 + 1.3) + sin(t * 127.0) * 0.5) / 1.5
 			if g.trans != null:
 				var tr = g.trans
 				var p: float = 2 * tr.t * tr.t if tr.t < 0.5 else 1 - 2 * (1 - tr.t) * (1 - tr.t)
@@ -894,12 +904,33 @@ func _draw_enemy(ci: CanvasItem, g: Game, e: Game.Enemy, X: float, Y: float) -> 
 		for k in 6:
 			var a = g.t * 2 + k * PI / 3
 			ci.draw_rect(Rect2(roundi(X + e.x + cos(a) * (e.r + 5)), roundi(Y + e.y + sin(a) * (e.r + 5)), 2, 2), Color("#ff4a3a"))
-	_fig(ci, e.kind, X + e.x + jx, Y + e.y, e.dir, e.walk, fl, e.kind != "roller")
+	_fig(ci, e.kind, X + e.x + jx, Y + e.y, e.walk * 1.6 if e.kind == "roller" else e.dir, e.walk, fl)
 
 
 func _draw_fx_world(ci: CanvasItem) -> void:
 	if scene in ["play", "pause", "over", "results"] and game != null and game.trans == null:
 		_draw_emissive(ci, game)
+
+
+## A glowing projectile: soft halo, short trail behind it along [param vel], dark rim, bright core.
+func _draw_blob(ci: CanvasItem, c: Vector2, vel: Vector2, r: float, core: Color, glow: Color) -> void:
+	var back = -vel.normalized() if vel.length() > 1.0 else Vector2.ZERO
+	for i in 4:
+		ci.draw_circle(c + back * (i + 1) * r * 0.7, r * (0.85 - i * 0.18), Color(glow, 0.22 - i * 0.05), true, -1.0, true)
+	ci.draw_circle(c, r * 2.0, Color(glow, 0.16), true, -1.0, true)
+	ci.draw_circle(c, r + 0.7, Color(Art.OUT, 0.9), true, -1.0, true)
+	ci.draw_circle(c, r, core, true, -1.0, true)
+	ci.draw_circle(c - Vector2(r, r) * 0.25, r * 0.55, glow, true, -1.0, true)
+	ci.draw_circle(c - Vector2(r, r) * 0.38, r * 0.22, Color(1, 1, 0.9), true, -1.0, true)
+
+
+func _ellipse(ci: CanvasItem, c: Vector2, rx: float, ry: float, col: Color) -> void:
+	if rx < 0.3:
+		return
+	var pts = PackedVector2Array()
+	for i in 20:
+		pts.append(c + Vector2(cos(TAU * i / 20.0) * rx, sin(TAU * i / 20.0) * ry))
+	ci.draw_colored_polygon(pts, col)
 
 
 func _draw_emissive(ci: CanvasItem, g: Game) -> void:
@@ -908,48 +939,30 @@ func _draw_emissive(ci: CanvasItem, g: Game) -> void:
 	var m: Dictionary = g.mods
 	var r: Game.Room = g.room
 	for p in g.puddles:
-		var rr = roundi(p.r * minf(1.0, p.life * 2))
-		for yy in range(-rr, rr + 1):
-			for xx in range(-rr, rr + 1):
-				if rr > 0 and (xx * xx) / float(rr * rr) + (yy * yy * 4) / float(rr * rr) <= 1.0 and (xx + yy) % 2 != 0:
-					ci.draw_rect(Rect2(roundi(X + p.x + xx), roundi(Y + p.y + yy), 1, 1), Color("#eaffb0") if (xx + yy * 3) % 5 == 0 else Color("#6fd12a"))
+		var k = minf(1.0, p.life * 2)
+		var c = Vector2(X + p.x, Y + p.y)
+		_ellipse(ci, c, p.r * k, p.r * k * 0.55, Color(0.35, 0.75, 0.15, 0.55))
+		_ellipse(ci, c + Vector2(-p.r * 0.15, -p.r * 0.08) * k, p.r * k * 0.6, p.r * k * 0.3, Color(0.75, 1.0, 0.45, 0.45))
+		for bi in 3:
+			var ph = fmod(g.t * 0.9 + bi * 0.37 + p.x * 0.01, 1.0)
+			ci.draw_circle(c + Vector2(cos(bi * 2.1 + p.y) * p.r * 0.5, sin(bi * 1.7) * p.r * 0.25) * k, 0.6 + ph * 0.9, Color(0.9, 1.0, 0.7, 0.7 * (1.0 - ph)), true, -1.0, true)
 	for l in g.room_lights:
 		if sin(g.t * 3 + l.x * 0.7) > 0.6:
 			ci.draw_rect(Rect2(roundi(X + l.x - 1 + sin(g.t + l.y) * 2), roundi(Y + l.y - 6), 1, 1), Color("#e8fff8"))
 	for s in g.shots:
-		var x = roundi(X + s.x)
-		var y = roundi(Y + s.y)
 		var fire: bool = s.kind == "fire"
 		var big: bool = m.dmg_mul > 1 or s.big
 		var purple: bool = m.corrode or m.venom
-		ci.draw_rect(Rect2(x - 2, y - 1, 5, 3), Art.OUT)
-		ci.draw_rect(Rect2(x - 1, y - 2, 3, 5), Art.OUT)
-		ci.draw_rect(Rect2(x - 1, y - 1, 3, 3), Color("#c0401a") if fire else (Color("#a04ad8") if purple else Color("#5fb82a")))
-		var light = Color("#ffb040") if fire else (Color("#e0a8ff") if purple else Color("#b8ff3c"))
-		ci.draw_rect(Rect2(x - 1, y, 3, 1), light)
-		ci.draw_rect(Rect2(x, y - 1, 1, 3), light)
-		ci.draw_rect(Rect2(x, y, 1, 1), Color("#f4ffd0"))
-		if big:
-			for o in [[-2, 0], [2, 0], [0, -2], [0, 2]]:
-				ci.draw_rect(Rect2(x + o[0], y + o[1], 1, 1), light)
+		var core = Color("#e0602a") if fire else (Color("#a65ae0") if purple else Color("#7fd83a"))
+		var glow = Color("#ffb040") if fire else (Color("#e0a8ff") if purple else Color("#c8ff5a"))
+		_draw_blob(ci, Vector2(X + s.x, Y + s.y), Vector2(s.vx, s.vy), 3.4 if big else 2.5, core, glow)
 	if m.orbit and g.dying <= 0:
 		var q: Game.Queen = g.queen
-		var ox = roundi(X + q.x + cos(g.t * 3.2) * 17)
-		var oy = roundi(Y + q.y + sin(g.t * 3.2) * 17)
-		ci.draw_rect(Rect2(ox - 3, oy - 2, 7, 5), Art.OUT)
-		ci.draw_rect(Rect2(ox - 2, oy - 3, 5, 7), Art.OUT)
-		ci.draw_rect(Rect2(ox - 2, oy - 2, 5, 5), Color("#5fb82a"))
-		ci.draw_rect(Rect2(ox - 1, oy - 2, 3, 4), Color("#b8ff3c"))
+		var op = Vector2(X + q.x + cos(g.t * 3.2) * 17, Y + q.y + sin(g.t * 3.2) * 17)
+		_draw_blob(ci, op, Vector2(-sin(g.t * 3.2), cos(g.t * 3.2)) * 60, 3.4, Color("#7fd83a"), Color("#c8ff5a"))
 	for s in g.eshots:
-		var x = roundi(X + s.x)
-		var y = roundi(Y + s.y)
 		var venom: bool = s.kind == "venom"
-		ci.draw_rect(Rect2(x - 2, y - 3, 5, 7), Art.OUT)
-		ci.draw_rect(Rect2(x - 3, y - 2, 7, 5), Art.OUT)
-		ci.draw_rect(Rect2(x - 2, y - 2, 5, 5), Color("#8a3ab8") if venom else Color("#c8b070"))
-		ci.draw_rect(Rect2(x - 1, y - 2, 3, 4), Color("#d08aff") if venom else Color("#f4e6b0"))
-		ci.draw_rect(Rect2(x - 2, y - 1, 5, 2), Color("#d08aff") if venom else Color("#f4e6b0"))
-		ci.draw_rect(Rect2(x - 1, y - 1, 1, 1), Color.WHITE)
+		_draw_blob(ci, Vector2(X + s.x, Y + s.y), Vector2(s.vx, s.vy), 2.8, Color("#9a46d0") if venom else Color("#d8c078"), Color("#e8b0ff") if venom else Color("#fff0c0"))
 	for w in g.waves:
 		var a = 0.0
 		while a < TAU:
@@ -958,18 +971,16 @@ func _draw_emissive(ci: CanvasItem, g: Game) -> void:
 	for p in g.puffs:
 		var k: float = p.t / p.max
 		var cols: Array = PUFFCOL.get(p.kind, PUFFCOL.dust)
-		var col = Color(cols[0] if k < 0.33 else (cols[1] if k < 0.66 else cols[2]))
-		var sz = 2 if k < 0.5 else 1
+		var col = Color(cols[0]).lerp(Color(cols[1]), minf(1.0, k * 2)).lerp(Color(cols[2]), maxf(0.0, k * 2 - 1))
+		col.a = 1.0 - k * k
+		var c = Vector2(X + p.x, Y + p.y)
 		for pt in p.parts:
-			var rr: float = pt[1] * p.t * (1.6 if p.kind == "boom" else 1.0)
-			ci.draw_rect(Rect2(roundi(X + p.x + cos(pt[0]) * rr), roundi(Y + p.y + sin(pt[0]) * rr), sz, sz), col)
+			var rr: float = pt[1] * (1.0 - pow(1.0 - k, 2.2)) * p.max * (1.6 if p.kind == "boom" else 1.0)
+			ci.draw_circle(c + Vector2(cos(pt[0]), sin(pt[0])) * rr, maxf(0.4, (2.2 if p.kind == "boom" else 1.6) * (1.0 - k)), col, true, -1.0, true)
 		if p.kind == "boom":
-			var R: float = 26 * p.scale * k
-			var a = 0.0
-			while a < TAU:
-				if int(a * 10) % 2 == 1:
-					ci.draw_rect(Rect2(roundi(X + p.x + cos(a) * R), roundi(Y + p.y + sin(a) * R), 1, 1), col)
-				a += 1.0 / maxf(4.0, R)
+			ci.draw_arc(c, 26 * p.scale * k, 0, TAU, 40, Color(col, col.a * 0.8), 2.5 * (1.0 - k) + 0.5, true)
+			if k < 0.25:
+				ci.draw_circle(c, 14 * p.scale * (1.0 - k * 4), Color(1, 0.95, 0.75, 0.6 * (1.0 - k * 4)), true, -1.0, true)
 	if g.shield_t > 0 and int(g.t * 10) % 3 != 0:
 		var a = 0.0
 		while a < TAU:
