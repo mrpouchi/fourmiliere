@@ -869,6 +869,7 @@ const SPRITES := {
 var _ex := 0.0
 var _ey := 0.0
 var _tex_cache := {}
+var _legs_extra := {}  # LEGS variants built at run time, e.g. a hero wearing the wings item
 var _room_type := ""  # dev: --room=<type> starts the demo in a room of that type
 var _gallery := false  # dev: --gallery[=prefix,...] shows legged sprites walking in place
 var _gallery_only: PackedStringArray = []
@@ -937,7 +938,7 @@ const OUTLINE := Color("#2a1608")
 func _draw_sprite(ci: CanvasItem, tex: Texture2D, x: float, y: float, ang: float, size: float, walk := 0.0, flash := false, turn := true, file := "", tint := Color.WHITE) -> void:
 	var s = size / maxf(tex.get_width(), tex.get_height())
 	var mod = (Color(2.2, 2.2, 2.2) if flash else Color.WHITE) * tint
-	var lg = LEGS.get(file)
+	var lg = LEGS.get(file, _legs_extra.get(file))
 	var sway = 0.0 if lg == null else 0.04 * sin(walk * PI)
 	ci.draw_set_transform(Vector2(x, y), (ang + PI / 2 if turn else 0.0) + sway, Vector2.ONE)
 	if lg != null:
@@ -1070,7 +1071,7 @@ func _draw_entities(ci: CanvasItem) -> void:
 				var d = q.dir + g.t * 8 if g.dying > 0 else q.dir
 				var ht = _sprite("hero_" + g.char_id)
 				if ht != null:
-					_draw_sprite(ci, ht, X + q.x, Y + q.y, d, 27, q.walk, flash, true, "hero_" + g.char_id)
+					_draw_sprite(ci, ht, X + q.x, Y + q.y, d, 27, q.walk, flash, true, _hero_legs(g), _hero_tint(g))
 				else:
 					Art.blit(ci, Art.hero(g.char_id, Art.dir8(d), int(q.walk) % 2, flash, g.mods), X + q.x, Y + q.y)
 
@@ -1105,6 +1106,29 @@ func _draw_telegraphs(ci: CanvasItem, g: Game, X: float, Y: float) -> void:
 		for k in 3:
 			var p = c + d * (r0 + (len - r0) * fmod(g.t * 1.6 + k / 3.0, 1.0))
 			ci.draw_polyline(PackedVector2Array([p - d * 3 + n * 3, p, p - d * 3 - n * 3]), Color(1, 0.35, 0.25, a * 2.2), 1.2, true)
+
+
+## The hero's LEGS key; with the wings item a variant that also beats translucent wings.
+func _hero_legs(g: Game) -> String:
+	var base = "hero_" + g.char_id
+	if not g.mods.get("wings", false) or g.char_id == "reine" or not LEGS.has(base):
+		return base
+	var k = base + "#wings"
+	if not _legs_extra.has(k):
+		var lg: Dictionary = LEGS[base].duplicate()
+		lg["wings"] = [lg.hips[0], 0.42, 0.2]
+		_legs_extra[k] = lg
+	return k
+
+
+## Item looks on the hero: venom tints her violet, the carapace plate a cool steel.
+func _hero_tint(g: Game) -> Color:
+	var c = Color.WHITE
+	if g.mods.get("venom", false):
+		c *= Color(0.95, 0.78, 1.1)
+	if g.mods.get("plate", false):
+		c *= Color(0.86, 0.92, 1.05)
+	return c
 
 
 ## Dead enemies roll onto their back, kick their legs, darken and fade (corpse_time in config).
