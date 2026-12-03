@@ -784,16 +784,22 @@ func _draw_world(ci: CanvasItem, g: Game) -> void:
 	_inner_shadow(ci, 56 + shx, 56 + shy)
 	for d in r.doors:
 		if not g.door_open(r, d):
-			Art.blit(ci, Art.fig("plug"), X + Game.DOORS[d][0], Y + Game.DOORS[d][1])
+			var plug = _sprite("env_plug%d" % maxi(1, r.floor_n))
+			if plug != null:
+				_draw_sprite(ci, plug, X + Game.DOORS[d][0], Y + Game.DOORS[d][1], 0.0, 19, 0.0, false, false)
+			else:
+				Art.blit(ci, Art.fig("plug"), X + Game.DOORS[d][0], Y + Game.DOORS[d][1])
 	var w = g.wall
 	if w != null and not w.done:
 		var cx = roundi(X + w.x + (1 if w.hit_t > 0 else 0))
 		var cy = roundi(Y + w.y)
 		var broken = 1.0 - w.hp / Cfg.v("secret_wall_hp")
-		for c in CRACK:
-			ci.draw_rect(Rect2(cx + c[0], cy + c[1], 1, 1), Color("#07050a"))
-			if broken > 0.3:
-				ci.draw_rect(Rect2(cx + c[0] * 2, cy + c[1] * 2, 1, 1), Color("#07050a"))
+		var crack = _sprite("env_crack")
+		if crack != null:
+			_draw_sprite(ci, crack, cx, cy, 0.0, 12 + broken * 12, 0.0, false, false)
+		else:
+			for c in CRACK:
+				ci.draw_rect(Rect2(cx + c[0], cy + c[1], 1, 1), Color("#07050a"))
 	if r.trapdoor:
 		_draw_sprite(ci, _sprite("env_trapdoor"), X + 136, Y + 96, 0.0, 28, 0.0, false, false)
 	for tr in r.traps:
@@ -815,10 +821,9 @@ func _draw_world(ci: CanvasItem, g: Game) -> void:
 		if c.open:
 			_ellipse(ci, Vector2(X + c.x, Y + c.y - 1), 6, 2.5, Color("#140a08"))
 	for wb in g.webs:
-		Art.blit(ci, Art.web(), X + wb.x, Y + wb.y)
+		_draw_sprite(ci, _sprite("env_web"), X + wb.x, Y + wb.y, 0.0, 18, 0.0, false, false)
 	for k in g.silk:
-		Art.blit(ci, Art.web(), X + k.x, Y + k.y)
-		ci.draw_rect(Rect2(roundi(X + k.x) - 1, roundi(Y + k.y) - 1, 2, 2), Art.COL.gold)
+		_draw_sprite(ci, _sprite("env_silk"), X + k.x, Y + k.y, 0.0, 16, 0.0, false, false)
 	for p in r.pedestals:
 		_shadow(ci, X + p.x, Y + p.y + 7, 8)
 		_draw_sprite(ci, _sprite("env_pedestal"), X + p.x, Y + p.y + 2, 0.0, 17, 0.0, false, false)
