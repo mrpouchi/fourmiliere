@@ -40,6 +40,7 @@ var floor_base := {}
 var title_room: Game.Room
 var _hitstop := 0.0
 var _hurt_flash := 0.0  # red screen-edge flash after a hit, fades to 0
+var _recoil := 0.0  # queen kicks back a little on each spit, fades to 0
 var _corpses := []  # dying enemies: flipped on their back, legs twitching, fading out
 var shx := 0.0
 var shy := 0.0
@@ -216,6 +217,7 @@ func _new_run(char_name: String) -> void:
 	game.sfx.connect(sound.play)
 	game.event.connect(_on_event)
 	game.enemy_died.connect(_on_enemy_died)
+	game.sfx.connect(func(n): if n == "spit": _recoil = 1.0)
 	scene = "play"
 
 
@@ -1076,7 +1078,8 @@ func _draw_entities(ci: CanvasItem) -> void:
 				var d = q.dir + g.t * 8 if g.dying > 0 else q.dir
 				var ht = _sprite("hero_" + g.char_id)
 				if ht != null:
-					_draw_sprite(ci, ht, X + q.x, Y + q.y, d, 27, q.walk, flash, true, _hero_legs(g), _hero_tint(g))
+					var kick = Vector2.from_angle(q.dir) * -Cfg.v("recoil_px") * _recoil
+					_draw_sprite(ci, ht, X + q.x + kick.x, Y + q.y + kick.y, d, 27 * (1.0 + 0.05 * _recoil), q.walk, flash, true, _hero_legs(g), _hero_tint(g))
 				else:
 					Art.blit(ci, Art.hero(g.char_id, Art.dir8(d), int(q.walk) % 2, flash, g.mods), X + q.x, Y + q.y)
 
@@ -1658,6 +1661,7 @@ func _draw_hud_smooth(ci: CanvasItem) -> void:
 						ci.draw_circle(Vector2(W / 2.0 + cos(a) * 24, top - 16 + sin(a) * 9), 1.2 + 0.6 * sin(t * 6 + k), Color(1, 0.85, 0.3, 0.8), true, -1.0, true)
 			if _hurt_flash > 0.0:
 				_hurt_flash = maxf(0.0, _hurt_flash - get_process_delta_time() * 2.5)
+				_recoil = maxf(0.0, _recoil - get_process_delta_time() * 9.0)
 				for k in 10:
 					var c = Color(0.8, 0.05, 0.05, 0.4 * _hurt_flash * (1.0 - k / 10.0))
 					ci.draw_rect(Rect2(40 + k * 2, 40, 2, 176), c)
