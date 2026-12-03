@@ -1091,14 +1091,14 @@ func _draw_gallery(ci: CanvasItem) -> void:
 ## Red ground arrow under an enemy winding up a charge, so the dodge reads before it comes.
 func _draw_telegraphs(ci: CanvasItem, g: Game, X: float, Y: float) -> void:
 	for e in g.enemies:
-		if not (e.st == "wind" or (e.kind == "rhino" and e.st == "aim" and e.shake)):
+		if not (e.st == "wind" or (e.kind == "rhino" and e.st == "aim")):
 			continue
 		var d = Vector2(cos(e.dir), sin(e.dir))
 		var n = Vector2(-d.y, d.x)
 		var c = Vector2(X + e.x, Y + e.y)
 		var r0 = e.r + 2
 		var len = 110.0 if e.boss else 40.0
-		var a = 0.16 + 0.1 * sin(g.t * 18)
+		var a = (0.16 + 0.1 * sin(g.t * 18)) if (e.shake or e.st == "wind") else 0.1
 		ci.draw_colored_polygon(PackedVector2Array([c + d * r0 + n * e.r * 0.8, c + d * len + n * e.r * 1.1, c + d * (len + e.r) , c + d * len - n * e.r * 1.1, c + d * r0 - n * e.r * 0.8]), Color(1, 0.2, 0.15, a))
 		for k in 3:
 			var p = c + d * (r0 + (len - r0) * fmod(g.t * 1.6 + k / 3.0, 1.0))
