@@ -7,13 +7,10 @@ resizes so the longest side is --size pixels.
 import sys
 from PIL import Image
 
-def main():
-    args = sys.argv[1:]
-    src, dst = args[0], args[1]
-    size = int(args[args.index("--size") + 1]) if "--size" in args else 128
-    key = args[args.index("--key") + 1] if "--key" in args else "00ff00"
+def key_image(im, key="00ff00", size=128):
+    """Returns im (PIL) with the key colour removed, cropped and resized to size on its longest side."""
     kr, kg, kb = (int(key[i:i + 2], 16) for i in (0, 2, 4))
-    im = Image.open(src).convert("RGBA")
+    im = im.convert("RGBA")
     px = im.load()
     w, h = im.size
     for y in range(h):
@@ -30,13 +27,25 @@ def main():
                     r, b = min(r, g + 20), min(b, g + 20)
                 px[x, y] = (r, g, b, int(255 * k))
             elif kr > kg and r > g + 15 and b > g + 15 and r + g + b < 330:
-                px[x, y] = (r, g, min(b, g), a)  # magenta bleeding into the dark outline
+                px[x, y] = (min(r, g + 12), g, min(b, g + 6), a)  # magenta bleeding into the dark outline
+            elif kr > kg and r > g + 25 and b > g + 25:  # magenta showing through thin or translucent parts
+                m = min(r, b) - g
+                px[x, y] = (r - m, g, b - m, max(0, a - m * 2))
     box = im.getbbox()
     if box:
         im = im.crop(box)
     s = size / max(im.size)
-    im = im.resize((max(1, round(im.size[0] * s)), max(1, round(im.size[1] * s))), Image.LANCZOS)
-    im.save(dst)
-    print("ok", dst, im.size)
+    return im.resize((max(1, round(im.size[0] * s)), max(1, round(im.size[1] * s))), Image.LANCZOS)
 
-main()
+
+def main():
+    args = sys.argv[1:]
+    size = int(args[args.index("--size") + 1]) if "--size" in args else 128
+    key = args[args.index("--key") + 1] if "--key" in args else "00ff00"
+    im = key_image(Image.open(args[0]), key, size)
+    im.save(args[1])
+    print("ok", args[1], im.size)
+
+
+if __name__ == "__main__":
+    main()

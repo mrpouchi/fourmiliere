@@ -36,7 +36,8 @@ void fragment() {
 	float f = mix(0.28, 1.0, smoothstep(0.0, 1.0, lit));  // smooth falloff, no dither
 	vec3 o;
 	if (lit > 0.5 && T > L * 0.55) {
-		o = vec3(c.r * f * 0.8, c.g * f, min(1.0, c.b * f * 1.1 + 0.03));
+		vec3 tealc = vec3(c.r * f * 0.8, c.g * f, min(1.0, c.b * f * 1.1 + 0.03));
+		o = mix(c.rgb * f, tealc, 0.5);
 	} else {
 		o = vec3(c.r * f, c.g * f * 0.97, c.b * f * 0.9);
 	}

@@ -43,7 +43,6 @@ const FRAMEP := ["#060407", "#110c13", "#18121c", "#1c1620", "#241d2a", "#282030
 static var _tex := {}
 static var _img := {}
 static var _figs := {}
-static var _glyph := {}
 static var _ramp_cols := {}
 
 
@@ -534,95 +533,39 @@ static func hash01(x: int, y: int, s: int) -> float:
 	return float((h ^ (h >> 16)) & 0xFFFFFFFF) / 4294967296.0
 
 
-# ---- Font: 5x7 glyphs, white textures tinted at draw time --------------------------------
-const GL := {
-	"A": ".###. #...# #...# ##### #...# #...# #...#", "B": "####. #...# #...# ####. #...# #...# ####.",
-	"C": ".###. #...# #.... #.... #.... #...# .###.", "D": "####. #...# #...# #...# #...# #...# ####.",
-	"E": "##### #.... #.... ####. #.... #.... #####", "F": "##### #.... #.... ####. #.... #.... #....",
-	"G": ".###. #...# #.... #.### #...# #...# .####", "H": "#...# #...# #...# ##### #...# #...# #...#",
-	"I": ".###. ..#.. ..#.. ..#.. ..#.. ..#.. .###.", "J": "..### ...#. ...#. ...#. ...#. #..#. .##..",
-	"K": "#...# #..#. #.#.. ##... #.#.. #..#. #...#", "L": "#.... #.... #.... #.... #.... #.... #####",
-	"M": "#...# ##.## #.#.# #.#.# #...# #...# #...#", "N": "#...# #...# ##..# #.#.# #..## #...# #...#",
-	"O": ".###. #...# #...# #...# #...# #...# .###.", "P": "####. #...# #...# ####. #.... #.... #....",
-	"Q": ".###. #...# #...# #...# #.#.# #..#. .##.#", "R": "####. #...# #...# ####. #.#.. #..#. #...#",
-	"S": ".#### #.... #.... .###. ....# ....# ####.", "T": "##### ..#.. ..#.. ..#.. ..#.. ..#.. ..#..",
-	"U": "#...# #...# #...# #...# #...# #...# .###.", "V": "#...# #...# #...# #...# #...# .#.#. ..#..",
-	"W": "#...# #...# #...# #.#.# #.#.# #.#.# .#.#.", "X": "#...# #...# .#.#. ..#.. .#.#. #...# #...#",
-	"Y": "#...# #...# .#.#. ..#.. ..#.. ..#.. ..#..", "Z": "##### ....# ...#. ..#.. .#... #.... #####",
-	"0": ".###. #...# #..## #.#.# ##..# #...# .###.", "1": "..#.. .##.. ..#.. ..#.. ..#.. ..#.. .###.",
-	"2": ".###. #...# ....# ...#. ..#.. .#... #####", "3": "####. ....# ....# .###. ....# ....# ####.",
-	"4": "...#. ..##. .#.#. #..#. ##### ...#. ...#.", "5": "##### #.... ####. ....# ....# #...# .###.",
-	"6": ".###. #.... #.... ####. #...# #...# .###.", "7": "##### ....# ...#. ..#.. .#... .#... .#...",
-	"8": ".###. #...# #...# .###. #...# #...# .###.", "9": ".###. #...# #...# .#### ....# ....# .###.",
-	".": "..... ..... ..... ..... ..... .##.. .##..", ",": "..... ..... ..... ..... .##.. ..#.. .#...",
-	":": "..... .##.. .##.. ..... .##.. .##.. .....", "!": "..#.. ..#.. ..#.. ..#.. ..#.. ..... ..#..",
-	"?": ".###. #...# ....# ...#. ..#.. ..... ..#..", "'": "..#.. ..#.. .#... ..... ..... ..... .....",
-	"-": "..... ..... ..... .###. ..... ..... .....", "+": "..... ..#.. ..#.. ##### ..#.. ..#.. .....",
-	"/": "....# ...#. ...#. ..#.. .#... .#... #....", "(": "...#. ..#.. .#... .#... .#... ..#.. ...#.",
-	")": ".#... ..#.. ...#. ...#. ...#. ..#.. .#...", "%": "##..# ##.#. ...#. ..#.. .#... .#.## #..##",
-	">": ".#... ..#.. ...#. ....# ...#. ..#.. .#...", "<": "...#. ..#.. .#... #.... .#... ..#.. ...#.",
-	"=": "..... ..... ##### ..... ##### ..... .....", "\"": ".#.#. .#.#. ..... ..... ..... ..... .....",
-	"*": "..... #...# .#.#. ..#.. .#.#. #...# .....", "·": "..... ..... ..... ..#.. ..... ..... .....",
-}
-const ACC := {
-	"É": ["E", [3, -2, 2, -1]], "È": ["E", [1, -2, 2, -1]], "Ê": ["E", [1, -1, 2, -2, 3, -1]], "Ë": ["E", [1, -1, 3, -1]],
-	"À": ["A", [1, -2, 2, -1]], "Â": ["A", [1, -1, 2, -2, 3, -1]], "Î": ["I", [1, -1, 2, -2, 3, -1]], "Ï": ["I", [1, -1, 3, -1]],
-	"Ô": ["O", [1, -1, 2, -2, 3, -1]], "Û": ["U", [1, -1, 2, -2, 3, -1]], "Ù": ["U", [1, -2, 2, -1]], "Ç": ["C", [2, 7, 1, 8]],
-}
-
-
-static func _glyph_tex(ch: String) -> ImageTexture:
-	if _glyph.has(ch):
-		return _glyph[ch]
-	var base = ch
-	var extra: Array = []
-	if ACC.has(ch):
-		base = ACC[ch][0]
-		extra = ACC[ch][1]
-	var t: ImageTexture = null
-	if GL.has(base):
-		var img = Image.create_empty(5, 11, false, Image.FORMAT_RGBA8)  # rows -2..8 so accents fit
-		var rows: PackedStringArray = GL[base].split(" ")
-		for r in rows.size():
-			for c in 5:
-				if rows[r][c] == "#":
-					img.set_pixel(c, r + 2, Color.WHITE)
-		for j in range(0, extra.size(), 2):
-			img.set_pixel(extra[j], extra[j + 1] + 2, Color.WHITE)
-		t = ImageTexture.create_from_image(img)
-	_glyph[ch] = t
-	return t
-
-
-## Upper-cases text and maps characters the font lacks.
+# ---- Font ------------------------------------------------------------------------------
+## Maps characters the font lacks.
 static func norm(s: String) -> String:
-	return s.to_upper().replace("Œ", "OE").replace("’", "'").replace("«", "\"").replace("»", "\"")
+	return s.replace("’", "'")
+
+
+## Hand-drawn UI font (Patrick Hand, SIL OFL: assets/fonts/PatrickHand-OFL.txt).
+const FONT_PATH := "res://assets/fonts/PatrickHand-Regular.ttf"
+const FONT_PX := 11  # font size at text scale 1, in view pixels
+const FONT_BASE := 7  # baseline below the old pixel-text top, at scale 1
+static var _font: Font = null
+
+
+static func font() -> Font:
+	if _font == null:
+		_font = load(FONT_PATH)
+	return _font
 
 
 ## The width of [param s] in pixels at scale [param sc].
 static func tw(s: String, sc := 1) -> int:
 	s = norm(s)
-	return 0 if s.is_empty() else (s.length() * 6 - 1) * sc
+	return 0 if s.is_empty() else ceili(font().get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_PX * sc).x)
 
 
-static func _glyphs(ci: CanvasItem, s: String, x: int, y: int, col: Color, sc: int) -> void:
-	for i in s.length():
-		var t = _glyph_tex(s[i])
-		if t != null:
-			ci.draw_texture_rect(t, Rect2(x + i * 6 * sc, y - 2 * sc, 5 * sc, 11 * sc), false, col)
-
-
-## Draws pixel text, with a dark drop shadow unless [param sh] is transparent.
+## Draws text in the UI font, outlined in [param sh] unless it is transparent.
 static func text(ci: CanvasItem, s: String, x: float, y: float, sc := 1, col: Color = COL.ui, align := "left", sh: Color = OUT) -> void:
 	s = norm(s)
 	var w = tw(s, sc)
-	var xi = roundi(x - w / 2.0) if align == "center" else (roundi(x - w) if align == "right" else roundi(x))
-	var yi = roundi(y)
+	var pos = Vector2(x - w / 2.0 if align == "center" else (x - w if align == "right" else x), y + FONT_BASE * sc)
 	if sh.a > 0.0:
-		_glyphs(ci, s, xi, yi + 1, sh, sc)
-		if sc > 1:
-			_glyphs(ci, s, xi + 1, yi + 1, sh, sc)
-	_glyphs(ci, s, xi, yi, col, sc)
+		ci.draw_string_outline(font(), pos, s, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_PX * sc, 2 * sc, sh)
+	ci.draw_string(font(), pos, s, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_PX * sc, col)
 
 
 ## Splits [param s] into lines of at most [param max_chars].
@@ -651,16 +594,6 @@ static func panel(ci: CanvasItem, x: float, y: float, w: float, h: float, edge: 
 	ci.draw_rect(Rect2(x + w - 1, y, 1, h), edge)
 
 
-## A dithered darkening: [param k] of 4 pixels per 2x2 cell (4 = solid).
+## A translucent darkening: [param k] from 0 (none) to 4 (solid).
 static func shade(ci: CanvasItem, x: float, y: float, w: float, h: float, k := 2) -> void:
-	var key = "dither%d" % k
-	if not _tex.has(key):
-		var img = Image.create_empty(64, 64, false, Image.FORMAT_RGBA8)
-		for yy in 64:
-			for xx in 64:
-				var cell = (yy % 2) * 2 + (xx % 2)
-				var on = k >= 4 or (k >= 1 and cell == 0) or (k >= 2 and cell == 3) or (k >= 3 and cell == 1)
-				if on:
-					img.set_pixel(xx, yy, Color("#050304"))
-		_tex[key] = ImageTexture.create_from_image(img)
-	ci.draw_texture_rect(_tex[key], Rect2(x, y, w, h), true)
+	ci.draw_rect(Rect2(x, y, w, h), Color(0.02, 0.012, 0.016, [0.0, 0.3, 0.55, 0.75, 1.0][clampi(k, 0, 4)]))
