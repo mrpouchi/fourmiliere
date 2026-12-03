@@ -13,7 +13,7 @@ const CONTROLS := ["ZQSD / WASD : bouger", "Maintiens le clic : viser", "Espace 
 const PUFFCOL := {
 	"acid": ["#eaffb0", "#b8ff3c", "#5fb82a"], "kill": ["#f2e6cc", "#c0a880", "#7a6448"], "boom": ["#fff0a0", "#ff9a2a", "#c0401a"],
 	"hurt": ["#ffc0b0", "#ff5a4a", "#a02020"], "heal": ["#eaffe0", "#9be08a", "#4a8a4a"], "hatch": ["#ffffff", "#efe8d4", "#b8ad92"],
-	"dust": ["#a89480", "#7a6a5a", "#4a3e34"], "rubble": ["#6a5d72", "#463c4e", "#2a2230"], "gold": ["#fff4c0", "#ffd66b", "#c08a2a"],
+	"dust": ["#d8c8b0", "#a89480", "#7a6a5a"], "rubble": ["#6a5d72", "#463c4e", "#2a2230"], "gold": ["#fff4c0", "#ffd66b", "#c08a2a"],
 }
 const CRACK := [[0, 0], [1, 1], [1, 2], [2, 3], [3, 3], [-1, 1], [-2, 1], [-3, 2], [-4, 2], [0, -1], [1, -2], [2, -2], [3, -3], [-1, -2], [-1, -3], [-2, -4], [2, 0], [3, 1], [4, 1], [-2, 4], [-1, 3]]
 
@@ -1256,7 +1256,10 @@ func _draw_emissive(ci: CanvasItem, g: Game) -> void:
 		var c = Vector2(X + p.x, Y + p.y)
 		for pt in p.parts:
 			var rr: float = pt[1] * (1.0 - pow(1.0 - k, 2.2)) * p.max * (1.6 if p.kind == "boom" else 1.0)
-			ci.draw_circle(c + Vector2(cos(pt[0]), sin(pt[0])) * rr, maxf(0.4, (2.2 if p.kind == "boom" else 1.6) * (1.0 - k)), col, true, -1.0, true)
+			if p.kind == "dust":  # soft billowing cloud rather than sparks
+				ci.draw_circle(c + Vector2(cos(pt[0]), sin(pt[0])) * rr, 2.5 + 3.0 * k, Color(col, col.a * 0.45), true, -1.0, true)
+			else:
+				ci.draw_circle(c + Vector2(cos(pt[0]), sin(pt[0])) * rr, maxf(0.4, (2.2 if p.kind == "boom" else 1.6) * (1.0 - k)), col, true, -1.0, true)
 		if p.kind == "boom":
 			ci.draw_arc(c, 26 * p.scale * k, 0, TAU, 40, Color(col, col.a * 0.8), 2.5 * (1.0 - k) + 0.5, true)
 			if k < 0.25:
@@ -1293,6 +1296,18 @@ func _draw_emissive(ci: CanvasItem, g: Game) -> void:
 			for c in [[-9, -9], [9, -9], [-9, 9], [9, 9]]:
 				ci.draw_rect(Rect2(ix + c[0] if c[0] < 0 else ix + c[0] - 2, iy + c[1], 3, 1), rc)
 				ci.draw_rect(Rect2(ix + c[0], iy + c[1] if c[1] < 0 else iy + c[1] - 2, 1, 3), rc)
+			# Rarer items twinkle more: one star per rarity step above common.
+			var rar: int = Content.ITEMS[p.item].rarity
+			for s in rar:
+				var ph = g.t * 1.3 + s * 1.7 + p.x
+				var k = fmod(ph, 1.0)
+				var cyc = int(ph)
+				var sx = X + p.x + sin(cyc * 12.9898 + s) * 10
+				var sy = cy + cos(cyc * 78.233 + s) * 9 - k * 4
+				var sz = sin(k * PI) * 2.2
+				var scol = Color(rc.lerp(Color.WHITE, 0.6), sin(k * PI))
+				ci.draw_line(Vector2(sx - sz, sy), Vector2(sx + sz, sy), scol, 0.8, true)
+				ci.draw_line(Vector2(sx, sy - sz * 1.4), Vector2(sx, sy + sz * 1.4), scol, 0.8, true)
 	var tgt = g.valid_target()
 	if tgt != null:
 		var col: Color = Art.COL.teal if tgt.is_wall else (Art.COL.red if int(g.t * 4) % 2 == 1 else Art.COL.gold)

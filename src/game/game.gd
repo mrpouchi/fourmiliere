@@ -529,6 +529,7 @@ func enter_room(r: Room, side: String) -> void:
 	if side != "":
 		queen.x = ENTRY[side].x
 		queen.y = ENTRY[side].y
+		puff(queen.x, queen.y, "dust", 0.8)  # the queen kicks up dust coming through the door
 	for w in workers:
 		w.x = queen.x
 		w.y = queen.y
