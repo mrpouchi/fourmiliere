@@ -494,9 +494,14 @@ const RS := 3  # room textures are built at 3x the game resolution and drawn sca
 
 
 ## Tiles [param tile] mirrored 2x2 (always seamless) into [param img] over [param rect].
-func _tile_into(img: Image, tile: Image, rect: Rect2i) -> void:
+func _tile_into(img: Image, tile: Image, rect: Rect2i, mirror := true) -> void:
 	var w = tile.get_width()
 	var h = tile.get_height()
+	if not mirror:  # the texture is already seamless (tools/sprites/make_seamless.py)
+		for y in range(rect.position.y, rect.end.y, h):
+			for x in range(rect.position.x, rect.end.x, w):
+				img.blit_rect(tile, Rect2i(0, 0, mini(w, rect.end.x - x), mini(h, rect.end.y - y)), Vector2i(x, y))
+		return
 	var block = Image.create_empty(w * 2, h * 2, false, Image.FORMAT_RGBA8)
 	var fx = tile.duplicate()
 	fx.flip_x()
@@ -540,7 +545,7 @@ func _floor_base(f: int) -> Image:
 		return _floor_base_pixel(f)
 	var img = Image.create_empty(304 * RS, 176 * RS, false, Image.FORMAT_RGBA8)
 	_tile_into(img, wl, Rect2i(0, 0, 304 * RS, 176 * RS))
-	_tile_into(img, fl, Rect2i(16 * RS, 16 * RS, 272 * RS, 144 * RS))
+	_tile_into(img, fl, Rect2i(16 * RS, 16 * RS, 272 * RS, 144 * RS), f != 3)
 	var edge = Color(Art.WALL[f][0])
 	img.fill_rect(Rect2i(16 * RS - 3, 16 * RS - 3, 272 * RS + 6, 3), edge)
 	img.fill_rect(Rect2i(16 * RS - 3, 160 * RS, 272 * RS + 6, 3), edge)
