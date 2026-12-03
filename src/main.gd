@@ -1022,6 +1022,7 @@ func _draw_entities(ci: CanvasItem) -> void:
 	var X = _ex
 	var Y = _ey
 	_draw_corpses(ci, g, X, Y)
+	_draw_telegraphs(ci, g, X, Y)
 	var list = []
 	for e in g.enemies:
 		list.append([e.y - (30 if e.kind == "tqueen" else 0), "e", e])
@@ -1085,6 +1086,23 @@ func _draw_gallery(ci: CanvasItem) -> void:
 		var big = keys.size() <= 8
 		_draw_sprite(ci, tex, 40 + step * (i + 1), 72, -PI / 2, 27, t * 5 + i, false, true, keys[i])
 		_draw_sprite(ci, tex, 40 + step * (i + 1), 158, -PI / 2, 54 if big else 40, t * 5 + i, false, true, keys[i])
+
+
+## Red ground arrow under an enemy winding up a charge, so the dodge reads before it comes.
+func _draw_telegraphs(ci: CanvasItem, g: Game, X: float, Y: float) -> void:
+	for e in g.enemies:
+		if not (e.st == "wind" or (e.kind == "rhino" and e.st == "aim" and e.shake)):
+			continue
+		var d = Vector2(cos(e.dir), sin(e.dir))
+		var n = Vector2(-d.y, d.x)
+		var c = Vector2(X + e.x, Y + e.y)
+		var r0 = e.r + 2
+		var len = 110.0 if e.boss else 40.0
+		var a = 0.16 + 0.1 * sin(g.t * 18)
+		ci.draw_colored_polygon(PackedVector2Array([c + d * r0 + n * e.r * 0.8, c + d * len + n * e.r * 1.1, c + d * (len + e.r) , c + d * len - n * e.r * 1.1, c + d * r0 - n * e.r * 0.8]), Color(1, 0.2, 0.15, a))
+		for k in 3:
+			var p = c + d * (r0 + (len - r0) * fmod(g.t * 1.6 + k / 3.0, 1.0))
+			ci.draw_polyline(PackedVector2Array([p - d * 3 + n * 3, p, p - d * 3 - n * 3]), Color(1, 0.35, 0.25, a * 2.2), 1.2, true)
 
 
 ## Dead enemies roll onto their back, kick their legs, darken and fade (corpse_time in config).
