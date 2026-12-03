@@ -63,6 +63,7 @@ func _ready() -> void:
 	world = Node2D.new()
 	world.position = Vector2(-40, -40)
 	clip.add_child(world)
+	world.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	world.draw.connect(func(): _draw_world_layer(world))
 	var sprites = Node2D.new()
 	sprites.position = Vector2(-40, -40)
@@ -140,6 +141,8 @@ func _ready() -> void:
 			if r.type == "boss":
 				r.boss_kind = _boss
 				game.floor_n = 3 if _boss == "wqueen" else (2 if _boss in ["tqueen", "mantis"] else 1)
+				r.floor_n = game.floor_n  # dev shortcut: dress the room like its floor
+				r.tex = null
 				game.enter_room(r, "s")
 				game.banners.clear()
 				game.queen.hp = 99
@@ -459,7 +462,67 @@ func _soil_color(x: int, y: int, salt: int, pal: Array) -> String:
 	return pal[0] if n < 0.28 else (pal[1] if n < 0.48 else (pal[2] if n < 0.7 else (pal[3] if n < 0.88 else pal[4])))
 
 
+const RS := 3  # room textures are built at 3x the game resolution and drawn scaled down
+
+
+## Tiles [param tile] mirrored 2x2 (always seamless) into [param img] over [param rect].
+func _tile_into(img: Image, tile: Image, rect: Rect2i) -> void:
+	var w = tile.get_width()
+	var h = tile.get_height()
+	var block = Image.create_empty(w * 2, h * 2, false, Image.FORMAT_RGBA8)
+	var fx = tile.duplicate()
+	fx.flip_x()
+	var fy = tile.duplicate()
+	fy.flip_y()
+	var fxy = fx.duplicate()
+	fxy.flip_y()
+	block.blit_rect(tile, Rect2i(0, 0, w, h), Vector2i(0, 0))
+	block.blit_rect(fx, Rect2i(0, 0, w, h), Vector2i(w, 0))
+	block.blit_rect(fy, Rect2i(0, 0, w, h), Vector2i(0, h))
+	block.blit_rect(fxy, Rect2i(0, 0, w, h), Vector2i(w, h))
+	var y = rect.position.y
+	while y < rect.end.y:
+		var x = rect.position.x
+		while x < rect.end.x:
+			img.blit_rect(block, Rect2i(0, 0, mini(w * 2, rect.end.x - x), mini(h * 2, rect.end.y - y)), Vector2i(x, y))
+			x += w * 2
+		y += h * 2
+
+
+## A hand-drawn texture from assets/sprites, resized to [param px] and tuned (brightness, contrast, saturation).
+func _tex_img(name: String, px: int, bcs: Vector3) -> Image:
+	var tex = _sprite(name)
+	if tex == null:
+		return null
+	var im: Image = tex.get_image()
+	im.decompress()
+	im.convert(Image.FORMAT_RGBA8)
+	im.resize(px, px, Image.INTERPOLATE_LANCZOS)
+	im.adjust_bcs(bcs.x, bcs.y, bcs.z)
+	return im
+
+
 func _floor_base(f: int) -> Image:
+	if floor_base.has(f):
+		return floor_base[f]
+	var tune = {1: [80, Vector3(0.92, 0.7, 0.8)], 2: [96, Vector3(0.95, 0.65, 0.8)], 3: [136, Vector3(0.88, 0.42, 0.55)]}[f]
+	var fl = _tex_img("tex_floor%d" % f, tune[0] * RS, tune[1])
+	var wl = _tex_img("tex_wall%d" % f, 56 * RS, Vector3(0.75, 1.0, 0.9))
+	if fl == null or wl == null:
+		return _floor_base_pixel(f)
+	var img = Image.create_empty(304 * RS, 176 * RS, false, Image.FORMAT_RGBA8)
+	_tile_into(img, wl, Rect2i(0, 0, 304 * RS, 176 * RS))
+	_tile_into(img, fl, Rect2i(16 * RS, 16 * RS, 272 * RS, 144 * RS))
+	var edge = Color(Art.WALL[f][0])
+	img.fill_rect(Rect2i(16 * RS - 3, 16 * RS - 3, 272 * RS + 6, 3), edge)
+	img.fill_rect(Rect2i(16 * RS - 3, 160 * RS, 272 * RS + 6, 3), edge)
+	img.fill_rect(Rect2i(16 * RS - 3, 16 * RS - 3, 3, 144 * RS + 6), edge)
+	img.fill_rect(Rect2i(288 * RS, 16 * RS - 3, 3, 144 * RS + 6), edge)
+	floor_base[f] = img
+	return img
+
+
+func _floor_base_pixel(f: int) -> Image:
 	if floor_base.has(f):
 		return floor_base[f]
 	var img = Image.create_empty(304, 176, false, Image.FORMAT_RGBA8)
@@ -519,6 +582,9 @@ func room_tex(r: Game.Room) -> ImageTexture:
 		return r.tex
 	var f = maxi(1, r.floor_n)
 	var img: Image = _floor_base(f).duplicate()
+	if img.get_width() > 304:
+		r.tex = ImageTexture.create_from_image(_room_hires(r, f, img))
+		return r.tex
 	var soil: Array = Art.SOIL[f]
 	var wall: Array = Art.WALL[f]
 	for dn in r.doors:
@@ -575,7 +641,83 @@ func room_tex(r: Game.Room) -> ImageTexture:
 	return r.tex
 
 
+## Soft shadow the walls cast on the floor edges (floor rect starts at x, y; 272 x 144).
+func _inner_shadow(ci: CanvasItem, x: float, y: float) -> void:
+	for k in 7:
+		var c = Color(0, 0, 0, 0.32 * pow(1.0 - k / 7.0, 1.6))
+		ci.draw_rect(Rect2(x, y + k, 272, 1), c)
+		ci.draw_rect(Rect2(x + k, y, 1, 144), c)
+		ci.draw_rect(Rect2(x, y + 143 - k, 272, 1), Color(c, c.a * 0.6))
+		ci.draw_rect(Rect2(x + 271 - k, y, 1, 144), Color(c, c.a * 0.6))
+
+
+## Soft oval shadow under a creature of radius [param r].
+func _shadow(ci: CanvasItem, x: float, y: float, r: float) -> void:
+	_ellipse(ci, Vector2(x, y), r * 1.25, r * 0.55, Color(0, 0, 0, 0.18))
+	_ellipse(ci, Vector2(x, y), r * 0.9, r * 0.38, Color(0, 0, 0, 0.2))
+
+
+## The room at RS x resolution: door openings with their frames, rocks and mushrooms.
+func _room_hires(r: Game.Room, f: int, img: Image) -> Image:
+	for dn in r.doors:
+		var p: Array = Game.DOORS[dn]
+		var st = _door_style(r, dn)
+		var horiz = dn == "n" or dn == "s"
+		var x0 = (int(p[0]) + 8) * RS
+		var y0 = (int(p[1]) + 8) * RS
+		var S = 16 * RS
+		if st == "secret":
+			continue
+		for k in 8:  # opening: dark, deepening toward the outside
+			var c = Color("#140c0e").lerp(Color("#030203"), k / 7.0)
+			var d = k * S / 16
+			match dn:
+				"n": img.fill_rect(Rect2i(x0, y0, S, S - d), c)
+				"s": img.fill_rect(Rect2i(x0, y0 + d, S, S - d), c)
+				"w": img.fill_rect(Rect2i(x0, y0, S - d, S), c)
+				"e": img.fill_rect(Rect2i(x0 + d, y0, S - d, S), c)
+		var fc: Array = Content.FRAMECOL[st]
+		for tt in 3:
+			var col = Color(fc[tt])
+			if horiz:
+				img.fill_rect(Rect2i(x0 - (3 - tt) * RS, y0 - RS, RS, S + 2 * RS), col)
+				img.fill_rect(Rect2i(x0 + S + (2 - tt) * RS, y0 - RS, RS, S + 2 * RS), col)
+			else:
+				img.fill_rect(Rect2i(x0 - RS, y0 - (3 - tt) * RS, S + 2 * RS, RS), col)
+				img.fill_rect(Rect2i(x0 - RS, y0 + S + (2 - tt) * RS, S + 2 * RS, RS), col)
+		if st == "boss" or st == "curse":
+			for k in range(2, 15, 4):
+				var dot = Rect2i(0, 0, RS, RS)
+				for o in ([Vector2i(x0, y0 + k * RS), Vector2i(x0 + S - RS, y0 + k * RS)] if horiz else [Vector2i(x0 + k * RS, y0), Vector2i(x0 + k * RS, y0 + S - RS)]):
+					img.fill_rect(Rect2i(o, dot.size), Color("#f4ecd8"))
+	var rock = _tex_img("env_rock", 20 * RS, Vector3(1.0 - 0.08 * (f - 1), 1.0, 1.0 - 0.15 * (f - 1)))
+	var mush = _tex_img("env_mushrooms", 18 * RS, Vector3(1, 1, 1))
+	var rock_f = rock.duplicate() if rock != null else null
+	if rock_f != null:
+		rock_f.flip_x()
+	for ty in 9:
+		for tx in 17:
+			var ch: String = r.grid[ty][tx]
+			var x = (16 + tx * 16 + 8) * RS
+			var y = (16 + ty * 16 + 8) * RS
+			if ch == "R" and rock != null:
+				var rk = rock if Art.hash01(tx, ty, r.id) < 0.5 else rock_f
+				img.blend_rect(rk, Rect2i(Vector2i.ZERO, rk.get_size()), Vector2i(x - rk.get_width() / 2, y - rk.get_height() / 2 - RS))
+			elif ch == "M" and mush != null:
+				img.blend_rect(mush, Rect2i(Vector2i.ZERO, mush.get_size()), Vector2i(x - mush.get_width() / 2, y - mush.get_height() / 2 - RS))
+	return img
+
+
 func _frame_texture() -> ImageTexture:
+	var wl = _tex_img("tex_wall1", 72 * RS, Vector3(0.42, 1.0, 0.6))
+	if wl != null:
+		var big = Image.create_empty(384 * RS, 216 * RS, false, Image.FORMAT_RGBA8)
+		_tile_into(big, wl, Rect2i(0, 40 * RS, 384 * RS, 176 * RS))
+		big.fill_rect(Rect2i(0, 0, 384 * RS, 40 * RS), Color("#0e090c"))
+		big.fill_rect(Rect2i(0, 38 * RS, 384 * RS, RS), Color("#060407"))
+		big.fill_rect(Rect2i(0, 39 * RS, 384 * RS, RS), Color("#2c2028"))
+		big.fill_rect(Rect2i(40 * RS, 40 * RS, 304 * RS, 176 * RS), Color.BLACK)
+		return ImageTexture.create_from_image(big)
 	var img = Image.create_empty(384, 216, false, Image.FORMAT_RGBA8)
 	var cache = {}
 	for y in 216:
@@ -595,7 +737,7 @@ func _frame_texture() -> ImageTexture:
 
 # ---- Drawing -----------------------------------------------------------------------------
 func _draw() -> void:
-	draw_texture(frame_tex, Vector2.ZERO)
+	draw_texture_rect(frame_tex, Rect2(0, 0, 384, 216), false)
 
 
 func _draw_clipped(ci: CanvasItem, tex: Texture2D, pos: Vector2) -> void:
@@ -605,7 +747,7 @@ func _draw_clipped(ci: CanvasItem, tex: Texture2D, pos: Vector2) -> void:
 func _draw_world_layer(ci: CanvasItem) -> void:
 	match scene:
 		"title":
-			ci.draw_texture(room_tex(title_room), Vector2(40, 40))
+			ci.draw_texture_rect(room_tex(title_room), Rect2(40, 40, 304, 176), false)
 		"play", "pause", "over", "results":
 			var g = game
 			var trauma = clampf(g.shake / Cfg.v("shake_full"), 0.0, 1.0)
@@ -618,8 +760,8 @@ func _draw_world_layer(ci: CanvasItem) -> void:
 				var v: Vector2i = Game.DIRV[tr.d]
 				var dx = -v.x * 304 * p
 				var dy = -v.y * 176 * p
-				ci.draw_texture(room_tex(tr.from), Vector2(40 + dx, 40 + dy).round())
-				ci.draw_texture(room_tex(tr.to), Vector2(40 + dx + v.x * 304, 40 + dy + v.y * 176).round())
+				ci.draw_texture_rect(room_tex(tr.from), Rect2(Vector2(40 + dx, 40 + dy), Vector2(304, 176)), false)
+				ci.draw_texture_rect(room_tex(tr.to), Rect2(Vector2(40 + dx + v.x * 304, 40 + dy + v.y * 176), Vector2(304, 176)), false)
 			else:
 				_draw_world(ci, g)
 
@@ -629,7 +771,8 @@ func _draw_world(ci: CanvasItem, g: Game) -> void:
 	var X = OX + shx
 	var Y = OY + shy
 	var q: Game.Queen = g.queen
-	ci.draw_texture(room_tex(r), Vector2(40 + shx, 40 + shy))
+	ci.draw_texture_rect(room_tex(r), Rect2(40 + shx, 40 + shy, 304, 176), false)
+	_inner_shadow(ci, 56 + shx, 56 + shy)
 	for d in r.doors:
 		if not g.door_open(r, d):
 			Art.blit(ci, Art.fig("plug"), X + Game.DOORS[d][0], Y + Game.DOORS[d][1])
@@ -643,44 +786,47 @@ func _draw_world(ci: CanvasItem, g: Game) -> void:
 			if broken > 0.3:
 				ci.draw_rect(Rect2(cx + c[0] * 2, cy + c[1] * 2, 1, 1), Color("#07050a"))
 	if r.trapdoor:
-		Art.blit(ci, Art.fig("trap"), X + 136, Y + 96)
+		_draw_sprite(ci, _sprite("env_trapdoor"), X + 136, Y + 96, 0.0, 28, 0.0, false, false)
 	for tr in r.traps:
-		var x = roundi(X + tr.x)
-		var y = roundi(Y + tr.y)
+		var c = Vector2(X + tr.x, Y + tr.y)
 		if tr.kind == "spike":
-			for o in [[-4, -4], [3, -4], [-4, 3], [3, 3], [0, 0]]:
-				ci.draw_rect(Rect2(x + o[0] - 1, y + o[1] - 1, 4, 4), Art.OUT)
-				ci.draw_rect(Rect2(x + o[0], y + o[1], 2, 2), Color("#8a8090"))
-				ci.draw_rect(Rect2(x + o[0], y + o[1], 1, 1), Color("#e8e0f0"))
+			_ellipse(ci, c, 8, 5, Color(0, 0, 0, 0.25))
+			for o in [Vector2(-4, -3), Vector2(4, -3), Vector2(-4, 3), Vector2(4, 3), Vector2(0, 0)]:
+				var pts = PackedVector2Array([c + o + Vector2(-2.2, 1.5), c + o + Vector2(2.2, 1.5), c + o + Vector2(0, -3.2)])
+				ci.draw_colored_polygon(pts, Color("#8a8090"))
+				ci.draw_polyline(PackedVector2Array([pts[0], pts[2], pts[1]]), Art.OUT, 0.8, true)
+				ci.draw_line(c + o + Vector2(0, -3.0), c + o + Vector2(0.6, 0.5), Color("#e8e0f0"), 0.6, true)
 		else:
-			for yy in range(-4, 5):
-				for xx in range(-7, 8):
-					if xx * xx / 49.0 + yy * yy / 16.0 <= 1.0 and (xx + yy) % 2 != 0:
-						ci.draw_rect(Rect2(x + xx, y + yy, 1, 1), Color("#ffe08a") if (xx + yy * 2) % 5 == 0 else Color("#c8842a"))
+			_ellipse(ci, c, 7.5, 4.5, Color(0.55, 0.32, 0.08, 0.85))
+			_ellipse(ci, c + Vector2(-0.5, -0.4), 6.3, 3.4, Color("#c8842a"))
+			_ellipse(ci, c + Vector2(-2, -1.4), 2.6, 1.1, Color(1, 0.92, 0.6, 0.8))
 	for c in r.chests:
-		var x = roundi(X + c.x) - 6
-		var y = roundi(Y + c.y) - 4
-		ci.draw_rect(Rect2(x - 1, y - 1, 14, 10), Art.OUT)
-		ci.draw_rect(Rect2(x, y, 12, 8), Color("#8c4a2c"))
-		ci.draw_rect(Rect2(x, y, 12, 1), Color("#c8784a"))
-		ci.draw_rect(Rect2(x, y + 2, 12, 3 if c.open else 1), Color("#140a08") if c.open else Color("#55291a"))
-		if not c.open:
-			ci.draw_rect(Rect2(x + 5, y + 3, 2, 3), Color("#e3a33a"))
+		_shadow(ci, X + c.x, Y + c.y + 5, 8)
+		_draw_sprite(ci, _sprite("env_chest"), X + c.x, Y + c.y, 0.0, 17, 0.0, false, false)
+		if c.open:
+			_ellipse(ci, Vector2(X + c.x, Y + c.y - 1), 6, 2.5, Color("#140a08"))
 	for wb in g.webs:
 		Art.blit(ci, Art.web(), X + wb.x, Y + wb.y)
 	for k in g.silk:
 		Art.blit(ci, Art.web(), X + k.x, Y + k.y)
 		ci.draw_rect(Rect2(roundi(X + k.x) - 1, roundi(Y + k.y) - 1, 2, 2), Art.COL.gold)
 	for p in r.pedestals:
-		Art.blit(ci, Art.fig("pedestal"), X + p.x, Y + p.y + 2)
+		_shadow(ci, X + p.x, Y + p.y + 7, 8)
+		_draw_sprite(ci, _sprite("env_pedestal"), X + p.x, Y + p.y + 2, 0.0, 17, 0.0, false, false)
 	for p in r.pickups:
-		var z = roundi(sin(p.t / 0.45 * PI) * 5) if p.t < 0.45 else 0
-		Art.blit(ci, Art.shadow(3), X + p.x, Y + p.y + 3)
-		var tex: Texture2D = Art.heart(2) if p.kind == "heart" else Art.fig("keyp" if p.kind == "key" else p.kind)
-		Art.blit(ci, tex, X + p.x, Y + p.y - z)
+		var z = sin(p.t / 0.45 * PI) * 5 if p.t < 0.45 else 0.0
+		_shadow(ci, X + p.x, Y + p.y + 3, 3.5)
+		var pk = {"key": ["pickup_key", 10], "food": ["pickup_food", 7], "bigfood": ["pickup_bigfood", 10]}.get(p.kind)
+		if p.kind == "heart":
+			_heart(ci, Vector2(X + p.x, Y + p.y - z), 8, 2)
+		elif pk != null and _sprite(pk[0]) != null:
+			_draw_sprite(ci, _sprite(pk[0]), X + p.x, Y + p.y - z + sin(g.t * 3 + p.x) * 0.6, 0.0, pk[1], 0.0, false, false)
+		else:
+			Art.blit(ci, Art.fig(p.kind), X + p.x, Y + p.y - z)
 	for h in g.hatching:
-		var wob = 1 if (int(h.t * 12) % 2 == 1 and h.t > Cfg.v("hatch_time") * 0.6) else 0
-		Art.blit(ci, Art.fig("egg", 2, 0, h.t > Cfg.v("hatch_time") - 0.15), X + h.x + wob, Y + h.y)
+		var ripe = h.t > Cfg.v("hatch_time") * 0.6
+		var wob = sin(h.t * 40) * 0.12 if ripe else 0.0
+		_draw_sprite(ci, _sprite("egg"), X + h.x, Y + h.y, wob - PI / 2, 9, 0.0, h.t > Cfg.v("hatch_time") - 0.15, true)
 	_ex = X
 	_ey = Y
 
@@ -851,10 +997,10 @@ func _draw_entities(ci: CanvasItem) -> void:
 				if wk.regrow > 0:
 					_fig(ci, "larva", X + wk.x, Y + wk.y, q.dir, 0, false)
 				else:
-					Art.blit(ci, Art.shadow(5), X + wk.x, Y + wk.y + 4)
+					_shadow(ci, X + wk.x, Y + wk.y + 4, 5)
 					_fig(ci, wk.kind, X + wk.x, Y + wk.y, wk.dir, wk.walk, wk.bite > 0 or (wk.inv > 0 and int(g.t * 14) % 2 == 0))
 			"m":
-				Art.blit(ci, Art.shadow(7), X + it[2].x, Y + it[2].y + 6)
+				_shadow(ci, X + it[2].x, Y + it[2].y + 6, 7)
 				_fig(ci, "merchant", X + it[2].x, Y + it[2].y, PI / 2, sin(g.t * 1.3) * 0.25, false)
 			"f":
 				var f: Dictionary = it[2]
@@ -862,7 +1008,7 @@ func _draw_entities(ci: CanvasItem) -> void:
 			"q":
 				if q.inv > 0 and int(g.t * 12) % 2 == 1 and g.dying <= 0:
 					continue
-				Art.blit(ci, Art.shadow(8), X + q.x, Y + q.y + 5)
+				_shadow(ci, X + q.x, Y + q.y + 5, 8)
 				var flash = g.dying > 0 and int(g.t * 16) % 2 == 0
 				var d = q.dir + g.t * 8 if g.dying > 0 else q.dir
 				var ht = _sprite("hero_" + g.char_id)
@@ -899,16 +1045,16 @@ func _draw_enemy(ci: CanvasItem, g: Game, e: Game.Enemy, X: float, Y: float) -> 
 	if e.kind == "centi":
 		for i in range(e.segs.size() - 1, -1, -1):
 			var s: Dictionary = e.segs[i]
-			Art.blit(ci, Art.shadow(5), X + s.x, Y + s.y + 4)
+			_shadow(ci, X + s.x, Y + s.y + 4, 5)
 			_fig(ci, "centiSeg", X + s.x, Y + s.y, s.dir, e.walk + i, fl)
-		Art.blit(ci, Art.shadow(6), X + e.x, Y + e.y + 4)
+		_shadow(ci, X + e.x, Y + e.y + 4, 6)
 		_fig(ci, "centiHead", X + e.x, Y + e.y, e.dir, e.walk, fl or (e.st == "wind" and int(g.t * 14) % 2 == 0))
 		return
 	if e.kind == "tqueen":
-		Art.blit(ci, Art.shadow(20), X + e.x, Y + e.y + 14)
+		_shadow(ci, X + e.x, Y + e.y + 14, 20)
 		_fig(ci, "tqueen", X + e.x, Y + e.y, 0, e.walk, fl, false)
 		return
-	Art.blit(ci, Art.shadow(int(e.r) + 1), X + e.x, Y + e.y + e.r - 1)
+	_shadow(ci, X + e.x, Y + e.y + e.r - 1, e.r + 1)
 	if e.champ:
 		for k in 6:
 			var a = g.t * 2 + k * PI / 3
