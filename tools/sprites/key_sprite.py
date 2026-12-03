@@ -27,7 +27,7 @@ def key_image(im, key="00ff00", size=128):
                     r, b = min(r, g + 20), min(b, g + 20)
                 px[x, y] = (r, g, b, int(255 * k))
             elif kr > kg and r > g + 15 and b > g + 15 and r + g + b < 330:
-                px[x, y] = (r, g, min(b, g), a)  # magenta bleeding into the dark outline
+                px[x, y] = (min(r, g + 12), g, min(b, g + 6), a)  # magenta bleeding into the dark outline
             elif kr > kg and r > g + 25 and b > g + 25:  # magenta showing through thin or translucent parts
                 m = min(r, b) - g
                 px[x, y] = (r - m, g, b - m, max(0, a - m * 2))

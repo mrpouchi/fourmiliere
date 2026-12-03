@@ -714,6 +714,11 @@ const LEGS := {
 	"boss_rhino": {"hips": [0.0, 0.12, 0.24], "half": 0.16, "reach": 0.38, "ant": null, "col": Color("#7a4e30"), "spread": [-0.6, 0.6]},
 	"boss_mantis": {"hips": [-0.09, -0.02], "half": 0.05, "reach": 0.42, "ant": -0.47, "col": Color("#3f8a5a"), "spread": [0.1, 0.7]},
 	"npc_merchant": {"hips": [-0.28, -0.187, -0.093, 0.0, 0.093, 0.187, 0.28], "half": 0.2, "reach": 0.22, "ant": -0.42, "col": Color("#6e6e78"), "spread": [-0.4, 0.4], "w": 0.6},
+	"enemy_wasp": {"hips": [-0.2, -0.14, -0.08], "half": 0.06, "reach": 0.2, "ant": -0.46, "col": Color("#2e2e2e"), "spread": [0.2, 0.9], "wings": [-0.2, 0.42, 0.2]},
+	"enemy_gnat": {"hips": [-0.12, -0.06, 0.0], "half": 0.05, "reach": 0.22, "ant": -0.45, "col": Color("#3a3a3a"), "spread": [0.2, 0.9], "w": 0.6, "wings": [-0.12, 0.45, 0.22]},
+	"boss_wasp_queen": {"hips": [-0.17, -0.11, -0.05], "half": 0.07, "reach": 0.24, "ant": -0.44, "col": Color("#3a2a10"), "spread": [0.2, 0.9], "wings": [-0.17, 0.5, 0.24]},
+	"boss_centipede_segment": {"hips": [0.0], "half": 0.3, "reach": 0.35, "ant": null, "col": Color("#8a3418"), "spread": [0.1, 0.1], "w": 0.8},
+	"boss_termite_queen": {"hips": [-0.36, -0.32, -0.28], "half": 0.05, "reach": 0.12, "ant": -0.45, "col": Color("#b8662a"), "w": 0.5},
 }
 const OUTLINE := Color("#2a1608")
 
@@ -731,7 +736,28 @@ func _draw_sprite(ci: CanvasItem, tex: Texture2D, x: float, y: float, ang: float
 		_draw_legs(ci, lg, walk, size, mod)
 	ci.draw_set_transform(Vector2(x, y), (ang + PI / 2 if turn else 0.0) + sway, Vector2(s, s))
 	ci.draw_texture(tex, -tex.get_size() / 2, mod)
+	if lg != null and lg.has("wings"):
+		ci.draw_set_transform(Vector2(x, y), (ang + PI / 2 if turn else 0.0) + sway, Vector2.ONE)
+		_draw_wings(ci, lg.wings, size, mod)
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## Translucent wings beating fast. [param w] = [shoulder y, length, width] in sprite-size units.
+func _draw_wings(ci: CanvasItem, w: Array, size: float, mod: Color) -> void:
+	var t = Time.get_ticks_msec() / 1000.0
+	var beat = sin(t * 38.0)
+	for side in [-1, 1]:
+		var a = side * (0.55 + 0.35 * beat)  # angle away from the body axis, pointing back
+		var dir = Vector2(sin(a), cos(a))
+		var nrm = Vector2(dir.y, -dir.x)
+		var base = Vector2(side * 0.04, w[0]) * size
+		var pts = PackedVector2Array()
+		for k in 16:
+			var u = TAU * k / 16.0
+			pts.append(base + dir * (0.5 + 0.5 * cos(u)) * w[1] * size + nrm * sin(u) * w[2] * size * 0.5)
+		ci.draw_colored_polygon(pts, Color(0.85, 0.92, 1.0, 0.3) * mod)
+		pts.append(pts[0])
+		ci.draw_polyline(pts, Color(OUTLINE, 0.55), maxf(1.0, size * 0.025), true)
 
 
 ## Two-segment legs, one pair per hip, alternating gait (front-left, mid-right, back-left move together).
