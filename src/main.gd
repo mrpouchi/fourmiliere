@@ -88,7 +88,7 @@ func _ready() -> void:
 	var fx_clip = _clip(fx_layer)
 	fx_world = Node2D.new()
 	fx_world.position = Vector2(-40, -40)
-	fx_world.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	fx_world.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	fx_clip.add_child(fx_world)
 	fx_world.draw.connect(func(): _draw_fx_world(fx_world))
 	hud = Node2D.new()
@@ -128,6 +128,9 @@ func _ready() -> void:
 			_gallery_only = a.substr(10).split(",", false)
 		elif a == "--demo":
 			_demo = true
+		elif a.begins_with("--room="):
+			_demo = true
+			_room_type = a.substr(7)
 		elif a.begins_with("--boss="):
 			_demo = true
 			_boss = a.substr(7)
@@ -146,6 +149,12 @@ func _ready() -> void:
 				game.enter_room(r, "s")
 				game.banners.clear()
 				game.queen.hp = 99
+	elif _demo and _room_type != "":
+		for r in game.rooms:
+			if r.type == _room_type:
+				game.enter_room(r, r.doors.keys()[0])
+				game.banners.clear()
+				break
 	elif _demo:
 		for r in game.rooms:
 			if r.type == "normal" and r.depth >= 2:
@@ -842,8 +851,27 @@ const SPRITES := {
 var _ex := 0.0
 var _ey := 0.0
 var _tex_cache := {}
+var _room_type := ""  # dev: --room=<type> starts the demo in a room of that type
 var _gallery := false  # dev: --gallery[=prefix,...] shows legged sprites walking in place
 var _gallery_only: PackedStringArray = []
+
+
+## Item icon: the hand-drawn one pre-shrunk to 3x its 14 px slot (crisp on any layer), else the pixel one.
+func _icon_tex(id: String) -> Texture2D:
+	var k = "icon42:" + id
+	if not _tex_cache.has(k):
+		var src = _sprite("icon_" + id)
+		if src == null:
+			_tex_cache[k] = Art.icon(id)
+		else:
+			var im: Image = src.get_image()
+			im.decompress()
+			var sc = 42.0 / maxf(im.get_width(), im.get_height())
+			im.resize(maxi(1, roundi(im.get_width() * sc)), maxi(1, roundi(im.get_height() * sc)), Image.INTERPOLATE_LANCZOS)
+			var sq = Image.create_empty(42, 42, false, Image.FORMAT_RGBA8)
+			sq.blit_rect(im, Rect2i(Vector2i.ZERO, im.get_size()), (Vector2i(42, 42) - im.get_size()) / 2)
+			_tex_cache[k] = ImageTexture.create_from_image(sq)
+	return _tex_cache[k]
 
 
 ## The hand-drawn sprite file (res://assets/sprites/<file>.png), or null when missing.
@@ -1146,11 +1174,20 @@ func _draw_emissive(ci: CanvasItem, g: Game) -> void:
 			continue
 		var bob = roundi(sin(g.t * 3 + p.x) * 1.5)
 		var is_item: bool = p.kind == "item" or p.what == "item"
-		var ic: Texture2D = Art.icon(p.item) if is_item else (Art.fig("egg") if p.what == "egg" else (Art.fig("keyp") if p.what == "key" else Art.heart(2)))
-		Art.blit(ci, ic, X + p.x, Y + p.y - 9 + bob)
+		var cy = Y + p.y - 9 + sin(g.t * 3 + p.x) * 1.5
+		if is_item:
+			var rcol = Color(Content.RARITY[Content.ITEMS[p.item].rarity][1])
+			ci.draw_circle(Vector2(X + p.x, cy), 9, Color(rcol, 0.16 + 0.06 * sin(g.t * 4)), true, -1.0, true)
+			ci.draw_texture_rect(_icon_tex(p.item), Rect2(X + p.x - 8, cy - 8, 16, 16), false)
+		elif p.what == "egg":
+			_draw_sprite(ci, _sprite("egg"), X + p.x, cy, -PI / 2, 10, 0.0, false)
+		elif p.what == "key":
+			_draw_sprite(ci, _sprite("pickup_key"), X + p.x, cy, 0.0, 11, 0.0, false, false)
+		else:
+			_heart(ci, Vector2(X + p.x, cy), 9, 2)
 		if p.kind == "shop":
 			var txt = str(p.price)
-			Art.blit(ci, Art.fig("food"), X + p.x - Art.tw(txt) / 2.0 - 4, Y + p.y + 11)
+			_draw_sprite(ci, _sprite("pickup_food"), X + p.x - Art.tw(txt) / 2.0 - 4, Y + p.y + 11, 0.0, 6, 0.0, false, false)
 			Art.text(ci, txt, X + p.x + 2, Y + p.y + 8, 1, Art.COL.ui if g.food >= p.price else Art.COL.dim, "center")
 		if is_item:
 			var ix = roundi(X + p.x)
@@ -1214,7 +1251,7 @@ func _item_panel(ci: CanvasItem, g: Game, p: Dictionary) -> void:
 	var x: float = 44.0 if p.x > 136 else 340.0 - w
 	var y = 44.0
 	Art.panel(ci, x, y, w, h, rc)
-	ci.draw_texture(Art.icon(p.item), Vector2(x + 4, y + 4))
+	ci.draw_texture_rect(_icon_tex(p.item), Rect2(x + 4, y + 4, 14, 14), false)
 	Art.text(ci, it.name, x + 21, y + 5, 1, rc)
 	Art.text(ci, Content.RARITY[it.rarity][0] + (" · actif" if it.has("active") else (" · compagnon" if it.has("fam") else "")), x + 21, y + 15, 1, Art.COL.dim)
 	for i in lines.size():
@@ -1277,7 +1314,7 @@ func _draw_hud(ci: CanvasItem, g: Game) -> void:
 		var full: bool = a.charge >= mx
 		ci.draw_rect(Rect2(94, 1, 16, 16), Art.OUT)
 		ci.draw_rect(Rect2(95, 2, 14, 14), Color("#3a3010") if full else Color("#1a1216"))
-		ci.draw_texture(Art.icon(a.id), Vector2(95, 2))
+		ci.draw_texture_rect(_icon_tex(a.id), Rect2(95, 2, 14, 14), false)
 		@warning_ignore("integer_division")
 		var seg = 14 / mx
 		for j in mx:
@@ -1295,7 +1332,7 @@ func _draw_hud(ci: CanvasItem, g: Game) -> void:
 		var x = 118 + (i % 16) * 13
 		@warning_ignore("integer_division")
 		var y = 2 + (i / 16) * 13
-		ci.draw_texture(Art.icon(g.items[i]), Vector2(x, y))
+		ci.draw_texture_rect(_icon_tex(g.items[i]), Rect2(x, y, 14, 14), false)
 		ci.draw_rect(Rect2(x + 2, y + 13, 10, 1), Color(Content.RARITY[Content.ITEMS[g.items[i]].rarity][1]))
 	if g.items.is_empty():
 		Art.text(ci, "Objets : aucun", 118, 8, 1, Art.COL.off)
