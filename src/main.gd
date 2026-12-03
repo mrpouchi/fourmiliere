@@ -1499,6 +1499,12 @@ func _heart(ci: CanvasItem, c: Vector2, s: float, fill: int) -> void:
 
 func _draw_hud_smooth(ci: CanvasItem) -> void:
 	match scene:
+		"title":
+			var logo = _sprite("ui_logo")
+			if logo != null:
+				var lw = 214.0
+				var lh = lw * logo.get_height() / logo.get_width()
+				ci.draw_texture_rect(logo, Rect2(W / 2.0 - lw / 2, 50 - lh / 2 + sin(t * 1.6) * 1.2, lw, lh), false)
 		"select":
 			var n = Content.CHAR_IDS.size()
 			for i in 3:
@@ -1543,14 +1549,15 @@ func _draw_figures_smooth(ci: CanvasItem) -> void:
 
 
 func _draw_title(ci: CanvasItem) -> void:
-	Art.text(ci, "Fourmilière", W / 2, 6, 3, Art.COL.gold, "center")
-	Art.text(ci, "La dernière reine", W / 2, 29, 1, Art.COL.ui, "center")
-	Art.panel(ci, 92, 100, 200, 68)
+	if _sprite("ui_logo") == null:
+		Art.text(ci, "Fourmilière", W / 2, 6, 3, Art.COL.gold, "center")
+	Art.text(ci, "La dernière reine", W / 2, 100, 1, Art.COL.ui, "center")
+	Art.panel(ci, 92, 111, 200, 66)
 	for i in CONTROLS.size():
-		Art.text(ci, CONTROLS[i], W / 2, 105 + i * 10, 1, Art.COL.gold if i == 1 else Art.COL.ui, "center")
+		Art.text(ci, CONTROLS[i], W / 2, 115 + i * 10, 1, Art.COL.gold if i == 1 else Art.COL.ui, "center")
 	if int(t * 2) % 2 == 0:
-		Art.text(ci, "Entrée ou clic : commencer", W / 2, 178, 1, Art.COL.green, "center")
-	Art.text(ci, "Objets débloqués : %d / %d" % [unlocked.size(), Content.ITEMS.size()], W / 2, 196, 1, Art.COL.dim, "center")
+		Art.text(ci, "Entrée ou clic : commencer", W / 2, 184, 1, Art.COL.green, "center")
+	Art.text(ci, "Objets débloqués : %d / %d" % [unlocked.size(), Content.ITEMS.size()], W / 2, 200, 1, Art.COL.dim, "center")
 
 
 func _draw_select(ci: CanvasItem) -> void:
