@@ -577,5 +577,11 @@
   "min": 0,
   "max": 0.2,
   "step": 0.01
+ },
+ "corpse_time": {
+  "value": 0.7,
+  "min": 0.2,
+  "max": 2,
+  "step": 0.1
  }
 }

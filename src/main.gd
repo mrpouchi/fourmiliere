@@ -39,6 +39,7 @@ var frame_tex: ImageTexture
 var floor_base := {}
 var title_room: Game.Room
 var _hitstop := 0.0
+var _corpses := []  # dying enemies: flipped on their back, legs twitching, fading out
 var shx := 0.0
 var shy := 0.0
 var touch := {"on": false, "move_id": -1, "move_origin": Vector2.ZERO, "move_pos": Vector2.ZERO, "aim_id": -1, "aim_pos": Vector2.ZERO}
@@ -209,7 +210,14 @@ func _new_run(char_name: String) -> void:
 	game = Game.new(char_name, int(Cfg.v("seed")) + run_index * 7919, unlocked, _save_unlocks)
 	game.sfx.connect(sound.play)
 	game.event.connect(_on_event)
+	game.enemy_died.connect(_on_enemy_died)
 	scene = "play"
+
+
+func _on_enemy_died(e) -> void:
+	var name = "centiHead" if e.kind == "centi" else e.kind
+	if SPRITES.has(name):
+		_corpses.append({"kind": name, "x": e.x, "y": e.y, "dir": e.dir, "t": 0.0, "room": game.room, "flip": randf() < 0.5})
 
 
 func _on_event(name: String) -> void:
@@ -374,6 +382,9 @@ func _step() -> void:
 					_hitstop -= STEP  # freeze the simulation for a beat on big hits
 				else:
 					game.step(STEP)
+					for c in _corpses:
+						c.t += STEP
+					_corpses = _corpses.filter(func(c): return c.t < Cfg.v("corpse_time") and c.room == game.room)
 		"pause":
 			if _hit(KEY_P) or _hit(KEY_ESCAPE) or _hit("click"):
 				scene = "play"
@@ -921,9 +932,9 @@ const OUTLINE := Color("#2a1608")
 ## Draws a hand-drawn sprite centred on (x, y), turned to face [param ang] (drawn facing up),
 ## [param size] px on its longest side, flashing when hit. Sprites listed in LEGS get
 ## code-drawn legs (tripod gait driven by [param walk]) and antennae.
-func _draw_sprite(ci: CanvasItem, tex: Texture2D, x: float, y: float, ang: float, size: float, walk := 0.0, flash := false, turn := true, file := "") -> void:
+func _draw_sprite(ci: CanvasItem, tex: Texture2D, x: float, y: float, ang: float, size: float, walk := 0.0, flash := false, turn := true, file := "", tint := Color.WHITE) -> void:
 	var s = size / maxf(tex.get_width(), tex.get_height())
-	var mod = Color(2.2, 2.2, 2.2) if flash else Color.WHITE
+	var mod = (Color(2.2, 2.2, 2.2) if flash else Color.WHITE) * tint
 	var lg = LEGS.get(file)
 	var sway = 0.0 if lg == null else 0.04 * sin(walk * PI)
 	ci.draw_set_transform(Vector2(x, y), (ang + PI / 2 if turn else 0.0) + sway, Vector2.ONE)
@@ -1010,6 +1021,7 @@ func _draw_entities(ci: CanvasItem) -> void:
 	var q: Game.Queen = g.queen
 	var X = _ex
 	var Y = _ey
+	_draw_corpses(ci, g, X, Y)
 	var list = []
 	for e in g.enemies:
 		list.append([e.y - (30 if e.kind == "tqueen" else 0), "e", e])
@@ -1064,6 +1076,23 @@ func _draw_gallery(ci: CanvasItem) -> void:
 		var big = keys.size() <= 8
 		_draw_sprite(ci, tex, 40 + step * (i + 1), 72, -PI / 2, 27, t * 5 + i, false, true, keys[i])
 		_draw_sprite(ci, tex, 40 + step * (i + 1), 158, -PI / 2, 54 if big else 40, t * 5 + i, false, true, keys[i])
+
+
+## Dead enemies roll onto their back, kick their legs, darken and fade (corpse_time in config).
+func _draw_corpses(ci: CanvasItem, g: Game, X: float, Y: float) -> void:
+	var life = Cfg.v("corpse_time")
+	for c in _corpses:
+		if c.room != g.room:
+			continue
+		var k = clampf(c.t / life, 0.0, 1.0)
+		var sp = SPRITES[c.kind]
+		var tex = _sprite(sp[0])
+		if tex == null:
+			continue
+		var roll = minf(1.0, k * 6.0)
+		var tint = Color(0.75 - 0.3 * k, 0.7 - 0.3 * k, 0.7 - 0.3 * k, 1.0 - k * k)
+		var kick = c.t * 30.0 * (1.0 - k)
+		_draw_sprite(ci, tex, X + c.x, Y + c.y - sin(roll * PI) * 3, c.dir + (PI if c.flip else -PI) * roll * 0.5, sp[1] * (1.0 - 0.15 * k), kick, false, c.kind != "tqueen", sp[0], tint)
 
 
 func _draw_enemy(ci: CanvasItem, g: Game, e: Game.Enemy, X: float, Y: float) -> void:

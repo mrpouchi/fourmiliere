@@ -5,6 +5,8 @@ extends RefCounted
 ## [signal event]; drawing lives in main.gd. Design: design/game-brief.md.
 
 signal sfx(name: String)
+## Emitted with the enemy when it dies, before it leaves the room (for death animations).
+signal enemy_died(e)
 signal event(name: String)
 
 const ROOM_W := 272.0
@@ -920,6 +922,7 @@ func kill_enemy(e: Enemy) -> void:
 	score += 500 if e.boss else 10
 	sfx.emit("kill")
 	puff(e.x, e.y, "kill", 2.0 if e.boss else 1.0)
+	enemy_died.emit(e)
 	event.emit("kill:" + e.kind)
 	if not e.boss and rnd() < Cfg.v("food_drop") * (2.0 if C().get("harvest", false) else 1.0) * (1.6 if mods.luck else 1.0):
 		drop_pickup("food", e.x, e.y)
