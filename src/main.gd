@@ -39,6 +39,7 @@ var frame_tex: ImageTexture
 var floor_base := {}
 var title_room: Game.Room
 var _hitstop := 0.0
+var _hurt_flash := 0.0  # red screen-edge flash after a hit, fades to 0
 var _corpses := []  # dying enemies: flipped on their back, legs twitching, fading out
 var shx := 0.0
 var shy := 0.0
@@ -225,6 +226,7 @@ func _on_event(name: String) -> void:
 		_hitstop = maxf(_hitstop, Cfg.v("hitstop_kill"))
 	elif name == "hurt":
 		_hitstop = maxf(_hitstop, Cfg.v("hitstop_hurt"))
+		_hurt_flash = 1.0
 	if name == "over":
 		scene = "over"
 	elif name == "win":
@@ -1584,9 +1586,18 @@ func _draw_hud_smooth(ci: CanvasItem) -> void:
 			_draw_figures_smooth(ci)
 		"play", "pause", "over", "results":
 			var q: Game.Queen = game.queen
+			var beat = 1.0 + (0.18 * maxf(0.0, sin(t * 7.0)) if q.hp <= 2 and q.hp > 0 else 0.0)  # last heart throbs
 			for i in ceili(q.max_hp / 2.0):
 				@warning_ignore("integer_division")
-				_heart(ci, Vector2(9 + (i % 8) * 10, 8 + (i / 8) * 10), 8, clampi(q.hp - i * 2, 0, 2))
+				_heart(ci, Vector2(9 + (i % 8) * 10, 8 + (i / 8) * 10), 8 * (beat if i == 0 else 1.0), clampi(q.hp - i * 2, 0, 2))
+			if _hurt_flash > 0.0:
+				_hurt_flash = maxf(0.0, _hurt_flash - get_process_delta_time() * 2.5)
+				for k in 10:
+					var c = Color(0.8, 0.05, 0.05, 0.4 * _hurt_flash * (1.0 - k / 10.0))
+					ci.draw_rect(Rect2(40 + k * 2, 40, 2, 176), c)
+					ci.draw_rect(Rect2(342 - k * 2, 40, 2, 176), c)
+					ci.draw_rect(Rect2(40, 40 + k * 2, 304, 2), c)
+					ci.draw_rect(Rect2(40, 214 - k * 2, 304, 2), c)
 			_draw_sprite(ci, _sprite("pickup_bigfood"), 10, 22, 0.0, 9, 0.0, false, false)
 			_draw_sprite(ci, _sprite("pickup_key"), 96, 33, 0.0, 10, 0.0, false, false)
 			if game.C().get("swarm", false) or not game.workers.is_empty():
