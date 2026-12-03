@@ -1680,10 +1680,10 @@ func _draw_select(ci: CanvasItem) -> void:
 func _draw_figures(ci: CanvasItem) -> void:
 	Art.shade(ci, 0, 0, W, H, 3)
 	Art.text(ci, "Les figures de la fourmilière", W / 2, 10, 1, Art.COL.gold, "center")
-	var row1 = [["Cracheuse", Art.hero("cracheuse", 6, 0, false, {})], ["Reine", Art.hero("reine", 6, 0, false, {})], ["Légion-|naire", Art.hero("legionnaire", 6, 0, false, {})], ["Balle", Art.hero("balle", 6, 0, false, {})], ["Feu", Art.hero("feu", 6, 0, false, {})], ["Moisson-|neuse", Art.hero("moissonneuse", 6, 0, false, {})], ["Tisse-|rande", Art.hero("tisserande", 6, 0, false, {})]]
+	var row1 = ["Cracheuse", "Reine", "Légion-|naire", "Balle", "Feu", "Moisson-|neuse", "Tisse-|rande"]
 	for i in row1.size():
 		var x = 30 + i * 54
-		var parts: PackedStringArray = row1[i][0].split("|")
+		var parts: PackedStringArray = row1[i].split("|")
 		for j in parts.size():
 			Art.text(ci, parts[j], x, 56 + j * 9, 1, Art.COL.ui, "center")
 	var row2 = ["soldier", "nurse", "kamikaze", "carrier", "honeypot", "termite", "nasute", "beetle", "spider", "wasp", "gnat", "worm", "roller", "merchant"]
