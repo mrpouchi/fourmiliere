@@ -33,6 +33,7 @@ var _sprite_layer: Node2D
 var light_rect: ColorRect
 var light_mat: ShaderMaterial
 var fx_world: Node2D
+var hud_smooth: Node2D  # linear-filtered layer over the HUD: menu sprites and vector hearts
 var hud: Node2D
 var frame_tex: ImageTexture
 var floor_base := {}
@@ -94,6 +95,11 @@ func _ready() -> void:
 	hud.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 	fx_layer.add_child(hud)
 	hud.draw.connect(func(): _draw_hud_layer(hud))
+	hud_smooth = Node2D.new()
+	hud_smooth.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	fx_layer.add_child(hud_smooth)
+	hud_smooth.draw.connect(func(): _draw_hud_smooth(hud_smooth))
+
 	_lights.resize(32)
 	_teal.resize(32)
 	frame_tex = _frame_texture()
@@ -319,6 +325,7 @@ func _process(delta: float) -> void:
 	world.queue_redraw()
 	_sprite_layer.queue_redraw()
 	fx_world.queue_redraw()
+	hud_smooth.queue_redraw()
 	hud.queue_redraw()
 
 
@@ -599,7 +606,6 @@ func _draw_world_layer(ci: CanvasItem) -> void:
 	match scene:
 		"title":
 			ci.draw_texture(room_tex(title_room), Vector2(40, 40))
-			_draw_procession(ci, t)
 		"play", "pause", "over", "results":
 			var g = game
 			var trauma = clampf(g.shake / Cfg.v("shake_full"), 0.0, 1.0)
@@ -815,6 +821,9 @@ func _fig(ci: CanvasItem, name: String, x: float, y: float, ang: float, walk: fl
 func _draw_entities(ci: CanvasItem) -> void:
 	if _gallery:
 		_draw_gallery(ci)
+		return
+	if scene == "title":
+		_draw_procession(ci, t)
 		return
 	if not scene in ["play", "pause", "over", "results"] or game == null or game.trans != null:
 		return
@@ -1106,12 +1115,10 @@ func _draw_hud(ci: CanvasItem, g: Game) -> void:
 	var hearts = ceili(q.max_hp / 2.0)
 	for i in hearts:
 		@warning_ignore("integer_division")
-		ci.draw_texture(Art.heart(clampi(q.hp - i * 2, 0, 2)), Vector2(5 + (i % 8) * 9, 4 + (i / 8) * 9))
-	Art.blit(ci, Art.fig("bigfood"), 10, 22)
+		pass  # hearts are vector-drawn in _draw_hud_smooth
 	Art.text(ci, str(g.food), 17, 19)
 	var C: Dictionary = g.C()
 	if C.get("swarm", false) or not g.workers.is_empty():
-		Art.blit(ci, Art.fig("soldier", 6), 44, 22)
 		Art.text(ci, "%d/%d" % [g.workers.size(), g.worker_cap()], 52, 19)
 	var ready = q.dash_cd <= 0
 	var k = 1.0 if ready else 1.0 - q.dash_cd / (Cfg.v("dash_cooldown") * m.dash_cd_mul)
@@ -1131,7 +1138,6 @@ func _draw_hud(ci: CanvasItem, g: Game) -> void:
 			ci.draw_rect(Rect2(95 + j * seg, 18, seg - 1, 2), Art.COL.gold if j < a.charge else Color("#3a2e34"))
 		if full:
 			Art.text(ci, "F", 112, 4, 1, Art.COL.gold)
-	Art.blit(ci, Art.fig("keyp"), 96, 33)
 	Art.text(ci, str(g.keys), 102, 30, 1, Art.COL.ui if g.keys > 0 else Art.COL.off)
 	if C.get("swarm", false):
 		var cost = g.lay_cost()
@@ -1272,10 +1278,80 @@ func _procession_lead() -> float:
 
 func _draw_procession(ci: CanvasItem, tt: float) -> void:
 	var lead = _procession_lead()
-	var kinds = ["soldier", "soldier", "nurse", "kamikaze", "carrier"]
+	var kinds = ["worker_soldier", "worker_soldier", "worker_nurse", "worker_kamikaze", "worker_carrier"]
 	for i in kinds.size():
-		Art.blit(ci, Art.fig(kinds[i], 0, int(tt * 8 + i) % 2), OX + lead - 18 - i * 13, OY + 72 + sin(tt * 3 + i) * 3)
-	Art.blit(ci, Art.hero("reine", 0, int(tt * 6) % 2, false, {}), OX + lead, OY + 72)
+		var tex = _sprite(kinds[i])
+		if tex != null:
+			_draw_sprite(ci, tex, OX + lead - 20 - i * 15, OY + 72 + sin(tt * 3 + i) * 3, 0.0, 17, tt * 9 + i, false, true, kinds[i])
+	_draw_sprite(ci, _sprite("hero_reine"), OX + lead, OY + 72, 0.0, 27, tt * 7, false, true, "hero_reine")
+
+
+## A smooth heart: [param fill] 2 full, 1 half, 0 empty; [param s] is its width in pixels.
+func _heart(ci: CanvasItem, c: Vector2, s: float, fill: int) -> void:
+	var pts = PackedVector2Array()
+	var left = PackedVector2Array()
+	for i in 32:
+		var a = TAU * i / 32.0
+		var p = Vector2(16 * pow(sin(a), 3), -(13 * cos(a) - 5 * cos(2 * a) - 2 * cos(3 * a) - cos(4 * a))) * s / 34.0
+		pts.append(c + p)
+		if p.x <= 0.01:
+			left.append(c + p)
+	var rim = PackedVector2Array()
+	for p in pts:
+		rim.append(c + (p - c) * 1.22 + Vector2(0, 0.2))
+	ci.draw_colored_polygon(rim, Art.OUT)
+	ci.draw_colored_polygon(pts, Color("#3a1e24"))
+	if fill == 2:
+		ci.draw_colored_polygon(pts, Color("#e0303a"))
+	elif fill == 1:
+		ci.draw_colored_polygon(left, Color("#e0303a"))
+	if fill > 0:
+		ci.draw_circle(c + Vector2(-s * 0.2, -s * 0.12), s * 0.13, Color(1, 0.85, 0.85, 0.85), true, -1.0, true)
+
+
+func _draw_hud_smooth(ci: CanvasItem) -> void:
+	match scene:
+		"select":
+			var n = Content.CHAR_IDS.size()
+			for i in 3:
+				var o = i - 1
+				var id: String = Content.CHAR_IDS[(sel + o + n) % n]
+				var cx = 12.0 + i * 124 + 57
+				var on = o == 0
+				var tex = _sprite("hero_" + id)
+				if tex != null:
+					ci.draw_circle(Vector2(cx, 86), 22, Color(0, 0, 0, 0.25), true, -1.0, true)
+					_draw_sprite(ci, tex, cx, 84 + (sin(t * 4) if on else 0.0), -PI / 2, 52 if on else 44, t * 6 if on else 0.0, false, true, "hero_" + id)
+				var C: Dictionary = Content.CHARS[id]
+				for k in C.hearts:
+					_heart(ci, Vector2(cx - C.hearts * 5 + k * 10 + 4, 134), 8, 2)
+		"figures":
+			_draw_figures_smooth(ci)
+		"play", "pause", "over", "results":
+			var q: Game.Queen = game.queen
+			for i in ceili(q.max_hp / 2.0):
+				@warning_ignore("integer_division")
+				_heart(ci, Vector2(9 + (i % 8) * 10, 8 + (i / 8) * 10), 8, clampi(q.hp - i * 2, 0, 2))
+			_draw_sprite(ci, _sprite("pickup_bigfood"), 10, 22, 0.0, 9, 0.0, false, false)
+			_draw_sprite(ci, _sprite("pickup_key"), 96, 33, 0.0, 10, 0.0, false, false)
+			if game.C().get("swarm", false) or not game.workers.is_empty():
+				_draw_sprite(ci, _sprite("worker_soldier"), 44, 22, -PI / 2, 12, t * 4, false, true, "worker_soldier")
+
+
+func _draw_figures_smooth(ci: CanvasItem) -> void:
+	for i in Content.CHAR_IDS.size():
+		var id = "hero_" + Content.CHAR_IDS[i]
+		_draw_sprite(ci, _sprite(id), 30 + i * 54, 40, -PI / 2, 26, t * 5 + i, false, true, id)
+	var row2 = ["soldier", "nurse", "kamikaze", "carrier", "honeypot", "termite", "nasute", "beetle", "spider", "wasp", "gnat", "worm", "roller", "merchant"]
+	for i in row2.size():
+		_fig(ci, row2[i], 16 + i * 26, 92, -PI / 2, t * 5 + i, false)
+	for i in range(4, 0, -1):
+		_fig(ci, "centiSeg", 60 - i * 13, 150, 0.0, t * 5 + i, false)
+	_fig(ci, "centiHead", 62, 150, 0.0, t * 5, false)
+	_fig(ci, "tqueen", 140, 158, 0.0, t * 2, false, false)
+	_fig(ci, "rhino", 210, 158, -PI / 2, t * 4, false)
+	_fig(ci, "mantis", 270, 158, -PI / 2, t * 4, false)
+	_fig(ci, "wqueen", 335, 158, -PI / 2, t * 4, false)
 
 
 func _draw_title(ci: CanvasItem) -> void:
@@ -1303,11 +1379,7 @@ func _draw_select(ci: CanvasItem) -> void:
 		var on = o == 0
 		var cx = x + 57
 		Art.panel(ci, x, y, 114, 146, Art.COL.gold if on else Art.COL.edge)
-		var s = Art.hero(id, 6, int(t * 6) % 2 if on else 0, false, {})
-		ci.draw_texture_rect(s, Rect2(cx - s.get_width(), y + 6 + (roundi(sin(t * 4)) if on else 0), s.get_width() * 2, s.get_height() * 2), false)
 		Art.text(ci, C.name, cx, y + 70, 1, Art.COL.gold if on else Art.COL.ui, "center")
-		for k in C.hearts:
-			ci.draw_texture(Art.heart(2), Vector2(cx - C.hearts * 5 + k * 10, y + 82))
 		for j in C.lines.size():
 			Art.text(ci, C.lines[j], cx, y + 98 + j * 10, 1, Art.COL.ui, "center")
 	if int(t * 2) % 2 == 0:
@@ -1320,17 +1392,7 @@ func _draw_figures(ci: CanvasItem) -> void:
 	var row1 = [["Cracheuse", Art.hero("cracheuse", 6, 0, false, {})], ["Reine", Art.hero("reine", 6, 0, false, {})], ["Légion-|naire", Art.hero("legionnaire", 6, 0, false, {})], ["Balle", Art.hero("balle", 6, 0, false, {})], ["Feu", Art.hero("feu", 6, 0, false, {})], ["Moisson-|neuse", Art.hero("moissonneuse", 6, 0, false, {})], ["Tisse-|rande", Art.hero("tisserande", 6, 0, false, {})]]
 	for i in row1.size():
 		var x = 30 + i * 54
-		Art.blit(ci, row1[i][1], x, 40)
 		var parts: PackedStringArray = row1[i][0].split("|")
 		for j in parts.size():
 			Art.text(ci, parts[j], x, 56 + j * 9, 1, Art.COL.ui, "center")
 	var row2 = ["soldier", "nurse", "kamikaze", "carrier", "honeypot", "termite", "nasute", "beetle", "spider", "wasp", "gnat", "worm", "roller", "merchant"]
-	for i in row2.size():
-		Art.blit(ci, Art.fig(row2[i], 2 if row2[i] == "merchant" else 6), 16 + i * 26, 92)
-	Art.blit(ci, Art.fig("centiHead", 0), 60, 140)
-	for i in range(4, 0, -1):
-		Art.blit(ci, Art.fig("centiSeg", 0, i % 2), 60 - i * 9, 140)
-	Art.blit(ci, Art.fig("tqueen", 2), 130, 150)
-	Art.blit(ci, Art.fig("rhino", 6), 200, 150)
-	Art.blit(ci, Art.fig("mantis", 6), 260, 150)
-	Art.blit(ci, Art.fig("wqueen", 6), 330, 150)
