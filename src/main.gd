@@ -1148,7 +1148,12 @@ func _draw_enemy(ci: CanvasItem, g: Game, e: Game.Enemy, X: float, Y: float) -> 
 		for k in 6:
 			var a = g.t * 2 + k * PI / 3
 			ci.draw_rect(Rect2(roundi(X + e.x + cos(a) * (e.r + 5)), roundi(Y + e.y + sin(a) * (e.r + 5)), 2, 2), Color("#ff4a3a"))
-	_fig(ci, e.kind, X + e.x + jx, Y + e.y, e.walk * 1.6 if e.kind == "roller" else e.dir, e.walk, fl)
+	var ang = e.dir
+	if e.kind == "roller":
+		ang = e.walk * 1.6  # rolls
+	elif e.kind == "worm":
+		ang = e.dir + sin(g.t * 9 + e.x) * 0.3  # writhes
+	_fig(ci, e.kind, X + e.x + jx, Y + e.y, ang, e.walk, fl)
 
 
 func _draw_fx_world(ci: CanvasItem) -> void:
