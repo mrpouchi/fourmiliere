@@ -115,6 +115,8 @@ func _ready() -> void:
 			_shot_path = a.substr(7)
 		elif a.begins_with("--frames="):
 			_shot_frames = int(a.substr(9))
+		elif a == "--gallery":
+			_gallery = true
 		elif a == "--demo":
 			_demo = true
 		elif a.begins_with("--boss="):
@@ -679,6 +681,7 @@ const SPRITES := {
 var _ex := 0.0
 var _ey := 0.0
 var _tex_cache := {}
+var _gallery := false  # dev: --gallery shows every legged sprite walking in place
 
 
 ## The hand-drawn sprite file (res://assets/sprites/<file>.png), or null when missing.
@@ -693,6 +696,12 @@ func _sprite(file: String) -> Texture2D:
 ## hips: y of the three hip pairs; reach: leg length; ant: antenna base y (or null); col: leg colour.
 const LEGS := {
 	"hero_cracheuse": {"hips": [-0.2, -0.13, -0.07], "half": 0.07, "reach": 0.34, "ant": -0.42, "col": Color("#4d9a66")},
+	"hero_reine": {"hips": [-0.18, -0.106, -0.031], "half": 0.07, "reach": 0.34, "ant": -0.43, "col": Color("#b8862a")},
+	"hero_legionnaire": {"hips": [-0.028, 0.033, 0.094], "half": 0.06, "reach": 0.32, "ant": -0.251, "col": Color("#7d573a")},
+	"hero_balle": {"hips": [-0.151, -0.084, -0.017], "half": 0.06, "reach": 0.34, "ant": -0.396, "col": Color("#a8441c")},
+	"hero_feu": {"hips": [-0.22, -0.148, -0.077], "half": 0.07, "reach": 0.34, "ant": -0.44, "col": Color("#c2481a")},
+	"hero_moissonneuse": {"hips": [-0.217, -0.147, -0.077], "half": 0.07, "reach": 0.34, "ant": -0.44, "col": Color("#7a4a22")},
+	"hero_tisserande": {"hips": [-0.22, -0.148, -0.077], "half": 0.07, "reach": 0.34, "ant": -0.44, "col": Color("#cdb48a")},
 }
 const OUTLINE := Color("#2a1608")
 
@@ -715,8 +724,8 @@ func _draw_sprite(ci: CanvasItem, tex: Texture2D, x: float, y: float, ang: float
 
 ## Six two-segment legs, alternating tripods (front-left, mid-right, back-left move together).
 func _draw_legs(ci: CanvasItem, lg: Dictionary, walk: float, size: float, mod: Color) -> void:
-	var w_out = 3.0
-	var w_in = 1.4
+	var w_out = size * 0.13
+	var w_in = size * 0.06
 	var col = lg.col * mod
 	var segs = []
 	for i in 3:
@@ -729,7 +738,7 @@ func _draw_legs(ci: CanvasItem, lg: Dictionary, walk: float, size: float, mod: C
 			var spread = [-0.55, 0.0, 0.6][i]
 			var r = lg.reach - lift
 			var foot = hip + Vector2(side * r * cos(spread) * 0.9, r * sin(spread) + swing)
-			var knee = hip.lerp(foot, 0.45) + Vector2(side * 0.06, -0.05)
+			var knee = hip + Vector2(side * r * 0.5, (foot.y - hip.y) * 0.3 - 0.07)
 			segs.append([hip, knee, foot])
 	if lg.ant != null:
 		var t = Time.get_ticks_msec() / 1000.0
@@ -753,6 +762,9 @@ func _fig(ci: CanvasItem, name: String, x: float, y: float, ang: float, walk: fl
 
 
 func _draw_entities(ci: CanvasItem) -> void:
+	if _gallery:
+		_draw_gallery(ci)
+		return
 	if not scene in ["play", "pause", "over", "results"] or game == null or game.trans != null:
 		return
 	var g = game
@@ -793,6 +805,21 @@ func _draw_entities(ci: CanvasItem) -> void:
 					_draw_sprite(ci, ht, X + q.x, Y + q.y, d, 27, q.walk, flash, true, "hero_" + g.char_id)
 				else:
 					Art.blit(ci, Art.hero(g.char_id, Art.dir8(d), int(q.walk) % 2, flash, g.mods), X + q.x, Y + q.y)
+
+
+## Dev view: every sprite that has code-drawn legs, walking in place (row 1 game size, row 2 x2).
+func _draw_gallery(ci: CanvasItem) -> void:
+	var t = Time.get_ticks_msec() / 1000.0
+	var keys = LEGS.keys()
+	var step = 304.0 / (keys.size() + 1)
+	ci.draw_rect(Rect2(40, 40, 304, 176), Color("#3a2a1c"))
+	for i in keys.size():
+		var tex = _sprite(keys[i])
+		if tex == null:
+			continue
+		var big = keys.size() <= 8
+		_draw_sprite(ci, tex, 40 + step * (i + 1), 72, -PI / 2, 27, t * 5 + i, false, true, keys[i])
+		_draw_sprite(ci, tex, 40 + step * (i + 1), 158, -PI / 2, 54 if big else 40, t * 5 + i, false, true, keys[i])
 
 
 func _draw_enemy(ci: CanvasItem, g: Game, e: Game.Enemy, X: float, Y: float) -> void:
