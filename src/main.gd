@@ -1049,7 +1049,16 @@ func _draw_entities(ci: CanvasItem) -> void:
 				_fig(ci, "merchant", X + it[2].x, Y + it[2].y, PI / 2, sin(g.t * 1.3) * 0.25, false)
 			"f":
 				var f: Dictionary = it[2]
-				Art.blit(ci, Art.fig(f.kind, Art.dir8(q.dir), int(g.t * 10) % 2), X + f.x, Y + f.y)
+				var fam = {"spitter": ["larva", 11, true], "aphid": ["icon_aphid", 11, false], "firefly": ["icon_firefly", 10, false]}.get(f.kind)
+				if fam != null and _sprite(fam[0]) != null:
+					var bob = sin(g.t * 6 + f.x) * (1.5 if f.kind == "firefly" else 0.6)
+					if f.kind == "firefly":
+						ci.draw_circle(Vector2(X + f.x, Y + f.y + bob), 6, Color(1, 0.9, 0.4, 0.18 + 0.08 * sin(g.t * 9)), true, -1.0, true)
+					else:
+						_shadow(ci, X + f.x, Y + f.y + 4, 4)
+					_draw_sprite(ci, _sprite(fam[0]), X + f.x, Y + f.y + bob, q.dir if fam[2] else 0.0, fam[1], 0.0, false, fam[2])
+				else:
+					Art.blit(ci, Art.fig(f.kind, Art.dir8(q.dir), int(g.t * 10) % 2), X + f.x, Y + f.y)
 			"q":
 				if q.inv > 0 and int(g.t * 12) % 2 == 1 and g.dying <= 0:
 					continue
