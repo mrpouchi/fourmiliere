@@ -651,16 +651,6 @@ static func panel(ci: CanvasItem, x: float, y: float, w: float, h: float, edge: 
 	ci.draw_rect(Rect2(x + w - 1, y, 1, h), edge)
 
 
-## A dithered darkening: [param k] of 4 pixels per 2x2 cell (4 = solid).
+## A translucent darkening: [param k] from 0 (none) to 4 (solid).
 static func shade(ci: CanvasItem, x: float, y: float, w: float, h: float, k := 2) -> void:
-	var key = "dither%d" % k
-	if not _tex.has(key):
-		var img = Image.create_empty(64, 64, false, Image.FORMAT_RGBA8)
-		for yy in 64:
-			for xx in 64:
-				var cell = (yy % 2) * 2 + (xx % 2)
-				var on = k >= 4 or (k >= 1 and cell == 0) or (k >= 2 and cell == 3) or (k >= 3 and cell == 1)
-				if on:
-					img.set_pixel(xx, yy, Color("#050304"))
-		_tex[key] = ImageTexture.create_from_image(img)
-	ci.draw_texture_rect(_tex[key], Rect2(x, y, w, h), true)
+	ci.draw_rect(Rect2(x, y, w, h), Color(0.02, 0.012, 0.016, [0.0, 0.3, 0.55, 0.75, 1.0][clampi(k, 0, 4)]))

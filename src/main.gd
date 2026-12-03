@@ -128,6 +128,8 @@ func _ready() -> void:
 		elif a.begins_with("--gallery"):
 			_gallery = true
 			_gallery_only = a.substr(10).split(",", false)
+		elif a == "--dev-over":
+			_dev_over = true
 		elif a == "--demo":
 			_demo = true
 		elif a.begins_with("--room="):
@@ -138,6 +140,8 @@ func _ready() -> void:
 			_boss = a.substr(7)
 	if scene == "play" or _demo:
 		_new_run(last_char)
+	if _dev_over:
+		scene = "over"
 	if _demo and _boss != "":
 		for id in ["split", "orbit", "firefly", "spitter", "bomb", "wings", "carapace", "homing"]:
 			game.grant_item(id)
@@ -870,6 +874,7 @@ var _ex := 0.0
 var _ey := 0.0
 var _tex_cache := {}
 var _legs_extra := {}  # LEGS variants built at run time, e.g. a hero wearing the wings item
+var _dev_over := false  # dev: --dev-over shows the game-over screen of a demo run
 var _room_type := ""  # dev: --room=<type> starts the demo in a room of that type
 var _gallery := false  # dev: --gallery[=prefix,...] shows legged sprites walking in place
 var _gallery_only: PackedStringArray = []
@@ -1614,6 +1619,17 @@ func _draw_hud_smooth(ci: CanvasItem) -> void:
 			for i in ceili(q.max_hp / 2.0):
 				@warning_ignore("integer_division")
 				_heart(ci, Vector2(9 + (i % 8) * 10, 8 + (i / 8) * 10), 8 * (beat if i == 0 else 1.0), clampi(q.hp - i * 2, 0, 2))
+			if scene == "over" or scene == "results":
+				var n_lines = _run_lines(game).size() + (1 if scene == "results" else 0)
+				var top = roundf(H / 2.0 - (40.0 + n_lines * 10 + 14) / 2.0) + 10
+				var hero = "hero_" + game.char_id
+				if scene == "over":
+					_draw_sprite(ci, _sprite(hero), W / 2.0, top - 14, PI / 2 + sin(t * 1.5) * 0.08, 30, t * 3.0, false, true, hero, Color(0.75, 0.72, 0.72))
+				else:
+					_draw_sprite(ci, _sprite(hero), W / 2.0, top - 16 - absf(sin(t * 5)) * 4, -PI / 2, 30, t * 8, false, true, hero)
+					for k in 6:
+						var a = t * 1.2 + k * TAU / 6
+						ci.draw_circle(Vector2(W / 2.0 + cos(a) * 24, top - 16 + sin(a) * 9), 1.2 + 0.6 * sin(t * 6 + k), Color(1, 0.85, 0.3, 0.8), true, -1.0, true)
 			if _hurt_flash > 0.0:
 				_hurt_flash = maxf(0.0, _hurt_flash - get_process_delta_time() * 2.5)
 				for k in 10:
