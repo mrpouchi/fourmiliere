@@ -4,26 +4,29 @@ config_version=5
 
 [application]
 
+config/macos_native_icon="res://icon.icns"
 config/name="Fourmilière"
 run/main_scene="res://src/main.tscn"
 config/features=PackedStringArray("4.7", "Mobile")
+boot_splash/bg_color=Color(0.051, 0.031, 0.075, 1)
+boot_splash/show_image=false
 
 [display]
 
-window/size/viewport_width=384
-window/size/viewport_height=216
-window/size/window_width_override=1152
-window/size/window_height_override=648
+window/size/viewport_width=1152
+window/size/viewport_height=648
 window/stretch/mode="canvas_items"
-window/stretch/scale_mode="integer"
-mouse_cursor/hide_mouse_cursor=false
+window/stretch/aspect="expand"
+window/handheld/orientation=4
 
 [input_devices]
 
 pointing/emulate_mouse_from_touch=false
+pointing/emulate_touch_from_mouse=false
 
 [rendering]
 
 renderer/rendering_method="mobile"
-textures/canvas_textures/default_texture_filter=0
-environment/defaults/default_clear_color=Color(0.027, 0.02, 0.04, 1)
+textures/canvas_textures/default_texture_filter=1
+environment/defaults/default_clear_color=Color(0.051, 0.031, 0.075, 1)
+limits/global_shader_variables/buffer_size=65536

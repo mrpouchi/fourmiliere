@@ -24,6 +24,7 @@ After play: « allez go arrete toi a 21h40 »
 After play: « continue 5 minutes »
 After play: « allez juste continue mtn tout le reste »
 After play: « Oui, passons à Godot »
+After play: « ok je veux que tu refasse tout le projet de a a Z, tu recode tout, je veux que tu fasses tout en code facon 64 bits, tout en code sans exception. je veux un jeux qui fait professionel et non pas ai slop » → refonte complète, contrat dans design/rebuild64.md
 
 **Pitch:** Tu es la dernière reine d'une colonie détruite : tu descends les galeries salle par salle, tu craches de l'acide, et chaque objet trouvé fait grossir et évoluer l'essaim qui fonce sur ce que tu désignes.
 
@@ -38,9 +39,9 @@ After play: « Oui, passons à Godot »
 **Intent:**
 
 ## Look and references
-- Look: pixel art 16 bits, sombre et atmosphérique. Galeries de terre brune en tuiles tramées, murs de roche sombre. La reine dorée et l'acide vert vif sont les éléments les plus lumineux. Ouvrières rouges, termites pâles, scarabée bleu, araignée noire : chaque ennemi a sa propre silhouette. Contour sombre de 1 px, aucun lissage, une seule taille de pixel. Signature : des halos de lumière turquoise en pointillés autour des champignons lumineux, dans des salles sombres. Tout est dessiné, aucun emoji, aucun simple rond.
+- Look: 3D low-poly façon console 64 bits (1996), en haute résolution et sans pixels. Tout est fait par le code : modèles, textures, police, icônes, musique, sons. Peinture par sommet en trois tons, lumière par sommet, reflets peints sur les carapaces, petites textures floues, brouillard coloré. Trois lieux : terre et racines (étage 1), galeries humides bleu-vert (étage 2), nid de guêpes ambré (étage 3). La reine et son acide vert sont les éléments les plus vifs. Chaque créature a sa silhouette, ses pattes marchent vraiment. Détail : design/rebuild64.md.
 - References: Isaac (une salle par écran, des portes sur les côtés, des objets posés sur un socle, les objets qui se cumulent).
-- View: 2D · Camera: vue de dessus fixe, une salle à l'écran à la fois, transition glissée d'une salle à l'autre, agrandissement en multiples entiers.
+- View: 3D · Camera: plongeante et fixe, une salle entière à l'écran à la fois, transition glissée d'une salle à l'autre.
 
 ## First minute
 Tu commences dans une salle calme avec une seule soldate, et tu te déplaces avec ZQSD. Dans la salle suivante, 2 termites : tu cliques sur l'un, la reine crache, la soldate se jette dessus. La salle est vidée, les portes s'ouvrent avec un « clac », un œuf tombe et éclot en nouvelle ouvrière. Juste après, la salle au trésor : sur le socle, « Acide divisé ». Dans la salle suivante, l'acide se divise en trois pendant que l'essaim déchiquette tout : c'est là que l'idée du jeu se révèle. *(inferred (strong))*
@@ -76,7 +77,7 @@ Le premier vrai combat arrive vers la 2e ou 3e salle : des termites qui chargent
 - [x] Objets actifs (F ou clic droit, rechargés en vidant des salles), compagnons (larve cracheuse, puceron, luciole), transformations (3 objets d'une famille), +15 objets passifs : 50 objets en tout
 - [x] 4 nouveaux ennemis : guêpe, moucherons, ver, cloporte roulant
 - [x] 3e étage « nid de guêpes » avec la reine guêpe en boss final ; 2 boss possibles aux étages 1 et 2 (scolopendre ou scarabée rhinocéros, reine des termites ou mante)
-- [x] Salle maudite (coûte un coeur, objet rare), pics et miel collant, clés et coffres, musique chiptune
+- [x] Salle maudite (coûte un coeur, objet rare), pics et miel collant, clés et coffres, musique et sons synthétisés par le code
 - [x] Version Godot 4.7 (src/) : tout le jeu porté, commandes tactiles (joystick à gauche, maintenir à droite pour viser, boutons dash/objet/oeuf), sauvegarde des déblocages sur l'appareil
 - [ ] Sauvegarde iCloud entre les appareils, export Mac et iPhone/iPad
 

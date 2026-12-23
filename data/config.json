@@ -1,6 +1,9 @@
 {
  "seed": {
-  "value": 1
+  "value": 1,
+  "min": 0,
+  "max": 999999,
+  "step": 1
  },
  "volume": {
   "value": 0.5,
@@ -8,11 +11,227 @@
   "max": 1,
   "step": 0.05
  },
+ "music_volume": {
+  "value": 0.35,
+  "min": 0,
+  "max": 1,
+  "step": 0.05
+ },
+ "sfx_pitch_jitter": {
+  "value": 0.07,
+  "min": 0,
+  "max": 0.2,
+  "step": 0.01
+ },
+ "queen_light": {
+  "value": 70,
+  "min": 30,
+  "max": 140,
+  "step": 5
+ },
+ "ambient_light": {
+  "value": 0.42,
+  "min": 0.1,
+  "max": 1,
+  "step": 0.02
+ },
+ "shake_px": {
+  "value": 4.0,
+  "min": 0,
+  "max": 10,
+  "step": 0.5
+ },
+ "shake_full": {
+  "value": 0.4,
+  "min": 0.1,
+  "max": 1,
+  "step": 0.05
+ },
+ "shake_kamikaze": {
+  "value": 0.38,
+  "min": 0,
+  "max": 1,
+  "step": 0.02
+ },
+ "shake_beetle": {
+  "value": 0.3,
+  "min": 0,
+  "max": 1,
+  "step": 0.02
+ },
+ "shake_mantis": {
+  "value": 0.3,
+  "min": 0,
+  "max": 1,
+  "step": 0.02
+ },
+ "shake_rhino": {
+  "value": 0.75,
+  "min": 0,
+  "max": 1,
+  "step": 0.01
+ },
+ "shake_bomb": {
+  "value": 0.75,
+  "min": 0,
+  "max": 1,
+  "step": 0.01
+ },
+ "shake_secret": {
+  "value": 0.75,
+  "min": 0,
+  "max": 1,
+  "step": 0.01
+ },
+ "shake_boss_down": {
+  "value": 1,
+  "min": 0,
+  "max": 1,
+  "step": 0.02
+ },
+ "hitstop_kill": {
+  "value": 0.035,
+  "min": 0,
+  "max": 0.15,
+  "step": 0.005
+ },
+ "hitstop_hurt": {
+  "value": 0.08,
+  "min": 0,
+  "max": 0.2,
+  "step": 0.01
+ },
+ "slowmo_boss": {
+  "value": 1.1,
+  "min": 0,
+  "max": 3,
+  "step": 0.1
+ },
+ "slowmo_speed": {
+  "value": 0.3,
+  "min": 0.1,
+  "max": 1,
+  "step": 0.05
+ },
+ "corpse_time": {
+  "value": 0.7,
+  "min": 0.2,
+  "max": 2,
+  "step": 0.1
+ },
+ "recoil_px": {
+  "value": 1.5,
+  "min": 0,
+  "max": 4,
+  "step": 0.5
+ },
+ "time_door": {
+  "value": 0.35,
+  "min": 0.08,
+  "max": 1.04,
+  "step": 0.02
+ },
+ "time_fade": {
+  "value": 1.2,
+  "min": 0.3,
+  "max": 3.6,
+  "step": 0.05
+ },
+ "time_fade_floor": {
+  "value": 0.6,
+  "min": 0.16,
+  "max": 1.8,
+  "step": 0.02
+ },
+ "time_dying": {
+  "value": 1.4,
+  "min": 0.35,
+  "max": 4.2,
+  "step": 0.05
+ },
+ "time_win": {
+  "value": 2.4,
+  "min": 0.6,
+  "max": 7.2,
+  "step": 0.1
+ },
+ "time_banner": {
+  "value": 2.6,
+  "min": 0.6,
+  "max": 7.8,
+  "step": 0.1
+ },
+ "time_banner_queued": {
+  "value": 1.4,
+  "min": 0.35,
+  "max": 4.2,
+  "step": 0.05
+ },
  "queen_speed": {
   "value": 80,
   "min": 40,
   "max": 140,
   "step": 5
+ },
+ "queen_radius": {
+  "value": 5,
+  "min": 1.2,
+  "max": 15,
+  "step": 0.2
+ },
+ "queen_stride": {
+  "value": 6,
+  "min": 1.6,
+  "max": 18,
+  "step": 0.2
+ },
+ "queen_door_depth": {
+  "value": 22,
+  "min": 6,
+  "max": 66,
+  "step": 1
+ },
+ "queen_door_reach": {
+  "value": 12,
+  "min": 3,
+  "max": 36,
+  "step": 0.5
+ },
+ "queen_door_pull": {
+  "value": 70,
+  "min": 20,
+  "max": 210,
+  "step": 5
+ },
+ "queen_exit_depth": {
+  "value": 3,
+  "min": 0.8,
+  "max": 9,
+  "step": 0.1
+ },
+ "hurt_invuln": {
+  "value": 1,
+  "min": 0.3,
+  "max": 2.5,
+  "step": 0.1
+ },
+ "dash_speed": {
+  "value": 270,
+  "min": 120,
+  "max": 450,
+  "step": 10
+ },
+ "dash_time": {
+  "value": 0.16,
+  "min": 0.06,
+  "max": 0.4,
+  "step": 0.01
+ },
+ "dash_cooldown": {
+  "value": 0.9,
+  "min": 0.2,
+  "max": 3,
+  "step": 0.05
  },
  "acid_damage": {
   "value": 1,
@@ -38,41 +257,17 @@
   "max": 3,
   "step": 0.1
  },
- "dash_speed": {
-  "value": 270,
-  "min": 120,
-  "max": 450,
-  "step": 10
+ "acid_muzzle": {
+  "value": 7,
+  "min": 1.8,
+  "max": 21,
+  "step": 0.2
  },
- "dash_time": {
-  "value": 0.16,
-  "min": 0.06,
-  "max": 0.4,
-  "step": 0.01
- },
- "dash_cooldown": {
-  "value": 0.9,
-  "min": 0.2,
-  "max": 3,
-  "step": 0.05
- },
- "hurt_invuln": {
-  "value": 1,
-  "min": 0.3,
-  "max": 2.5,
+ "acid_reach": {
+  "value": 2,
+  "min": 0.5,
+  "max": 6,
   "step": 0.1
- },
- "queen_light": {
-  "value": 70,
-  "min": 30,
-  "max": 140,
-  "step": 5
- },
- "ambient_light": {
-  "value": 0.42,
-  "min": 0.1,
-  "max": 1,
-  "step": 0.02
  },
  "legion_pellets": {
   "value": 5,
@@ -104,6 +299,12 @@
   "max": 1.5,
   "step": 0.05
  },
+ "legion_speed_factor": {
+  "value": 0.88,
+  "min": 0.5,
+  "max": 1.5,
+  "step": 0.01
+ },
  "bullet_interval": {
   "value": 1,
   "min": 0.3,
@@ -115,6 +316,18 @@
   "min": 1,
   "max": 10,
   "step": 0.25
+ },
+ "bullet_pierce": {
+  "value": 3,
+  "min": 0,
+  "max": 9,
+  "step": 1
+ },
+ "bullet_speed_factor": {
+  "value": 1.3,
+  "min": 0.5,
+  "max": 3,
+  "step": 0.05
  },
  "fire_interval": {
   "value": 0.12,
@@ -164,101 +377,167 @@
   "max": 8,
   "step": 0.1
  },
- "fam_damage": {
-  "value": 0.6,
-  "min": 0.1,
-  "max": 3,
-  "step": 0.1
+ "silk_radius": {
+  "value": 12,
+  "min": 3,
+  "max": 36,
+  "step": 0.5
  },
- "music_volume": {
-  "value": 0.35,
-  "min": 0,
+ "silk_max": {
+  "value": 4,
+  "min": 1,
+  "max": 12,
+  "step": 1
+ },
+ "silk_edge": {
+  "value": 6,
+  "min": 1.6,
+  "max": 18,
+  "step": 0.2
+ },
+ "silk_slow_time": {
+  "value": 0.3,
+  "min": 0.08,
+  "max": 0.9,
+  "step": 0.02
+ },
+ "rage_time": {
+  "value": 5,
+  "min": 1,
+  "max": 12,
+  "step": 0.5
+ },
+ "rage_damage": {
+  "value": 1.6,
+  "min": 1,
+  "max": 3,
+  "step": 0.05
+ },
+ "rage_interval": {
+  "value": 0.7,
+  "min": 0.1,
   "max": 1,
   "step": 0.05
  },
- "wasp_hp": {
-  "value": 4,
+ "item_concentrated_damage": {
+  "value": 1.6,
   "min": 1,
-  "max": 20,
-  "step": 0.5
+  "max": 3,
+  "step": 0.05
  },
- "gnat_hp": {
-  "value": 1,
-  "min": 0.5,
-  "max": 5,
-  "step": 0.5
- },
- "worm_hp": {
-  "value": 6,
+ "item_heavy_damage": {
+  "value": 1.25,
   "min": 1,
-  "max": 20,
-  "step": 0.5
+  "max": 3,
+  "step": 0.05
  },
- "roller_hp": {
-  "value": 7,
+ "item_heavy_push": {
+  "value": 5,
+  "min": 1.2,
+  "max": 15,
+  "step": 0.2
+ },
+ "item_pollen_damage": {
+  "value": 1.15,
   "min": 1,
-  "max": 20,
-  "step": 0.5
+  "max": 3,
+  "step": 0.05
  },
- "rhino_hp": {
-  "value": 160,
-  "min": 30,
-  "max": 500,
-  "step": 10
+ "item_pollen_interval": {
+  "value": 0.87,
+  "min": 0.1,
+  "max": 1,
+  "step": 0.01
  },
- "mantis_hp": {
-  "value": 280,
-  "min": 50,
-  "max": 800,
-  "step": 10
+ "item_gland_interval": {
+  "value": 0.66,
+  "min": 0.1,
+  "max": 1,
+  "step": 0.01
  },
- "wasp_queen_hp": {
-  "value": 420,
-  "min": 80,
-  "max": 1000,
-  "step": 10
- },
- "rooms_floor3": {
-  "value": 13,
-  "min": 6,
-  "max": 18,
+ "item_bounce_times": {
+  "value": 2,
+  "min": 1,
+  "max": 6,
   "step": 1
  },
- "budget_floor3": {
-  "value": 10,
+ "item_pierce_hits": {
+  "value": 3,
+  "min": 1,
+  "max": 9,
+  "step": 1
+ },
+ "item_homing_turn": {
+  "value": 4,
+  "min": 1,
+  "max": 12,
+  "step": 0.5
+ },
+ "item_corrode_time": {
+  "value": 3,
+  "min": 0.8,
+  "max": 9,
+  "step": 0.1
+ },
+ "item_corrode_damage": {
+  "value": 1.5,
+  "min": 1,
+  "max": 3,
+  "step": 0.05
+ },
+ "item_puddle_radius": {
+  "value": 8,
   "min": 2,
-  "max": 20,
+  "max": 24,
   "step": 0.5
  },
- "budget_max3": {
-  "value": 18,
+ "item_puddle_life": {
+  "value": 2,
+  "min": 0.5,
+  "max": 6,
+  "step": 0.1
+ },
+ "item_puddle_dps": {
+  "value": 1.5,
+  "min": 0.4,
+  "max": 4.5,
+  "step": 0.1
+ },
+ "item_split_angle": {
+  "value": 0.21,
+  "min": 0,
+  "max": 1,
+  "step": 0.01
+ },
+ "item_split_beyond": {
+  "value": 0.2,
+  "min": 0,
+  "max": 1,
+  "step": 0.02
+ },
+ "item_double_gap": {
+  "value": 3,
+  "min": 0.8,
+  "max": 9,
+  "step": 0.1
+ },
+ "item_sticky_time": {
+  "value": 2,
+  "min": 0.5,
+  "max": 6,
+  "step": 0.1
+ },
+ "item_explosive_radius": {
+  "value": 16,
   "min": 4,
-  "max": 28,
+  "max": 48,
   "step": 1
  },
- "chest_chance": {
-  "value": 0.12,
-  "min": 0,
+ "item_explosive_damage": {
+  "value": 0.5,
+  "min": 0.1,
   "max": 1,
-  "step": 0.02
- },
- "key_drop": {
-  "value": 0.1,
-  "min": 0,
-  "max": 1,
-  "step": 0.02
- },
- "price_key": {
-  "value": 4,
-  "min": 1,
-  "max": 20,
-  "step": 1
- },
- "champion_chance": {
-  "value": 0.12,
-  "min": 0,
-  "max": 1,
-  "step": 0.02
+  "step": 0.05
  },
  "orbit_damage": {
   "value": 1.5,
@@ -266,10 +545,388 @@
   "max": 5,
   "step": 0.25
  },
- "rage_time": {
-  "value": 5,
+ "item_orbit_speed": {
+  "value": 3.2,
+  "min": 0.8,
+  "max": 9.6,
+  "step": 0.2
+ },
+ "item_orbit_distance": {
+  "value": 17,
+  "min": 4,
+  "max": 51,
+  "step": 1
+ },
+ "item_orbit_reach": {
+  "value": 4,
   "min": 1,
   "max": 12,
+  "step": 0.2
+ },
+ "item_orbit_every": {
+  "value": 0.35,
+  "min": 0.08,
+  "max": 1.04,
+  "step": 0.02
+ },
+ "item_orbit_block": {
+  "value": 5,
+  "min": 1.2,
+  "max": 15,
+  "step": 0.2
+ },
+ "item_range_life": {
+  "value": 1.6,
+  "min": 1,
+  "max": 3,
+  "step": 0.05
+ },
+ "item_range_speed": {
+  "value": 1.25,
+  "min": 1,
+  "max": 3,
+  "step": 0.05
+ },
+ "item_oeil_life": {
+  "value": 1.15,
+  "min": 1,
+  "max": 3,
+  "step": 0.05
+ },
+ "item_oeil_speed": {
+  "value": 1.3,
+  "min": 1,
+  "max": 3,
+  "step": 0.05
+ },
+ "item_aiguillon_damage": {
+  "value": 0.5,
+  "min": 0.12,
+  "max": 1.5,
+  "step": 0.02
+ },
+ "item_ambre_every": {
+  "value": 4,
+  "min": 2,
+  "max": 12,
+  "step": 1
+ },
+ "item_ambre_damage": {
+  "value": 3,
+  "min": 1,
+  "max": 8,
+  "step": 0.05
+ },
+ "item_tempete_every": {
+  "value": 3,
+  "min": 0.8,
+  "max": 9,
+  "step": 0.1
+ },
+ "item_tempete_drops": {
+  "value": 8,
+  "min": 3,
+  "max": 16,
+  "step": 1
+ },
+ "item_tempete_speed": {
+  "value": 150,
+  "min": 40,
+  "max": 450,
+  "step": 10
+ },
+ "item_tempete_life": {
+  "value": 0.9,
+  "min": 0.2,
+  "max": 2.7,
+  "step": 0.05
+ },
+ "item_wings_speed": {
+  "value": 1.15,
+  "min": 1,
+  "max": 3,
+  "step": 0.05
+ },
+ "item_wings_dash": {
+  "value": 0.5,
+  "min": 0.1,
+  "max": 1,
+  "step": 0.05
+ },
+ "item_sucre_speed": {
+  "value": 1.2,
+  "min": 1,
+  "max": 3,
+  "step": 0.05
+ },
+ "item_mandibles_damage": {
+  "value": 3,
+  "min": 0.8,
+  "max": 9,
+  "step": 0.1
+ },
+ "item_mandibles_reach": {
+  "value": 7,
+  "min": 1.8,
+  "max": 21,
+  "step": 0.2
+ },
+ "item_ecorce_invuln": {
+  "value": 0.6,
+  "min": 0.16,
+  "max": 1.8,
+  "step": 0.02
+ },
+ "item_cocon_time": {
+  "value": 1.5,
+  "min": 0.4,
+  "max": 4.5,
+  "step": 0.1
+ },
+ "item_carapace_life": {
+  "value": 2,
+  "min": 1,
+  "max": 6,
+  "step": 1
+ },
+ "item_graine_life": {
+  "value": 2,
+  "min": 1,
+  "max": 6,
+  "step": 1
+ },
+ "item_graine_heal": {
+  "value": 2,
+  "min": 1,
+  "max": 6,
+  "step": 1
+ },
+ "item_spores_radius": {
+  "value": 18,
+  "min": 4,
+  "max": 54,
+  "step": 1
+ },
+ "item_spores_damage": {
+  "value": 2,
+  "min": 0.5,
+  "max": 6,
+  "step": 0.1
+ },
+ "item_trefle_food": {
+  "value": 1.6,
+  "min": 1,
+  "max": 3,
+  "step": 0.05
+ },
+ "item_trefle_chest": {
+  "value": 2,
+  "min": 1,
+  "max": 3,
+  "step": 0.05
+ },
+ "item_aimant_speed": {
+  "value": 260,
+  "min": 60,
+  "max": 780,
+  "step": 10
+ },
+ "item_scarabee_food": {
+  "value": 5,
+  "min": 1,
+  "max": 15,
+  "step": 1
+ },
+ "item_scarabee_price": {
+  "value": 0.75,
+  "min": 0.1,
+  "max": 1,
+  "step": 0.05
+ },
+ "item_cle_keys": {
+  "value": 2,
+  "min": 1,
+  "max": 6,
+  "step": 1
+ },
+ "item_war_damage": {
+  "value": 1.5,
+  "min": 1,
+  "max": 3,
+  "step": 0.05
+ },
+ "item_speedph_speed": {
+  "value": 1.4,
+  "min": 1,
+  "max": 3,
+  "step": 0.05
+ },
+ "item_speedph_interval": {
+  "value": 0.7,
+  "min": 0.1,
+  "max": 1,
+  "step": 0.05
+ },
+ "item_encircle_time": {
+  "value": 0.5,
+  "min": 0.12,
+  "max": 1.5,
+  "step": 0.02
+ },
+ "item_guard_reach": {
+  "value": 6,
+  "min": 1.6,
+  "max": 18,
+  "step": 0.2
+ },
+ "item_guard_bite_time": {
+  "value": 0.15,
+  "min": 0.04,
+  "max": 0.45,
+  "step": 0.01
+ },
+ "item_jelly_cost": {
+  "value": 3,
+  "min": 1,
+  "max": 9,
+  "step": 1
+ },
+ "item_nest_soldiers": {
+  "value": 3,
+  "min": 1,
+  "max": 9,
+  "step": 1
+ },
+ "item_fireeggs_radius": {
+  "value": 1.5,
+  "min": 1,
+  "max": 3,
+  "step": 0.05
+ },
+ "item_fireeggs_damage": {
+  "value": 1.5,
+  "min": 1,
+  "max": 3,
+  "step": 0.05
+ },
+ "item_fireeggs_regrow": {
+  "value": 0.5,
+  "min": 0.1,
+  "max": 1,
+  "step": 0.05
+ },
+ "item_honeypot_heal_chance": {
+  "value": 0.34,
+  "min": 0,
+  "max": 1,
+  "step": 0.02
+ },
+ "item_bomb_radius": {
+  "value": 44,
+  "min": 12,
+  "max": 132,
+  "step": 2
+ },
+ "item_bomb_damage": {
+  "value": 8,
+  "min": 2,
+  "max": 24,
+  "step": 0.5
+ },
+ "item_bomb_wall_radius": {
+  "value": 60,
+  "min": 16,
+  "max": 180,
+  "step": 2
+ },
+ "item_call_soldiers": {
+  "value": 3,
+  "min": 1,
+  "max": 9,
+  "step": 1
+ },
+ "item_shield_time": {
+  "value": 4,
+  "min": 1,
+  "max": 12,
+  "step": 0.2
+ },
+ "item_honeyrain_time": {
+  "value": 4,
+  "min": 1,
+  "max": 12,
+  "step": 0.2
+ },
+ "item_honeyrain_heal": {
+  "value": 1,
+  "min": 0,
+  "max": 4,
+  "step": 1
+ },
+ "item_transform_count": {
+  "value": 3,
+  "min": 1,
+  "max": 9,
+  "step": 1
+ },
+ "item_venin_damage": {
+  "value": 1.4,
+  "min": 1,
+  "max": 3,
+  "step": 0.05
+ },
+ "item_vol_speed": {
+  "value": 1.2,
+  "min": 1,
+  "max": 3,
+  "step": 0.05
+ },
+ "item_vol_dash": {
+  "value": 0.5,
+  "min": 0.1,
+  "max": 1,
+  "step": 0.05
+ },
+ "item_colonie_cap": {
+  "value": 3,
+  "min": 1,
+  "max": 9,
+  "step": 1
+ },
+ "item_colonie_soldiers": {
+  "value": 2,
+  "min": 1,
+  "max": 6,
+  "step": 1
+ },
+ "item_weight_rarity0": {
+  "value": 5,
+  "min": 0,
+  "max": 10,
+  "step": 0.5
+ },
+ "item_weight_rarity1": {
+  "value": 4,
+  "min": 0,
+  "max": 10,
+  "step": 0.5
+ },
+ "item_weight_rarity2": {
+  "value": 3,
+  "min": 0,
+  "max": 10,
+  "step": 0.5
+ },
+ "item_weight_rarity3": {
+  "value": 2,
+  "min": 0,
+  "max": 10,
+  "step": 0.5
+ },
+ "item_weight_rarity4": {
+  "value": 1,
+  "min": 0,
+  "max": 10,
   "step": 0.5
  },
  "reine_soldiers": {
@@ -284,12 +941,6 @@
   "max": 24,
   "step": 1
  },
- "soldier_hp": {
-  "value": 3,
-  "min": 1,
-  "max": 10,
-  "step": 1
- },
  "worker_hp": {
   "value": 2,
   "min": 1,
@@ -302,23 +953,35 @@
   "max": 2,
   "step": 0.1
  },
- "lay_cost": {
-  "value": 5,
-  "min": 1,
-  "max": 15,
-  "step": 1
- },
- "hatch_time": {
-  "value": 1.2,
-  "min": 0.2,
-  "max": 4,
-  "step": 0.1
- },
  "worker_speed": {
   "value": 110,
   "min": 50,
   "max": 200,
   "step": 5
+ },
+ "worker_stride": {
+  "value": 4,
+  "min": 1,
+  "max": 12,
+  "step": 0.2
+ },
+ "worker_contact": {
+  "value": 1.5,
+  "min": 0.4,
+  "max": 4.5,
+  "step": 0.1
+ },
+ "worker_surplus_food": {
+  "value": 2,
+  "min": 0,
+  "max": 6,
+  "step": 1
+ },
+ "soldier_hp": {
+  "value": 3,
+  "min": 1,
+  "max": 10,
+  "step": 1
  },
  "soldier_damage": {
   "value": 0.4,
@@ -331,6 +994,36 @@
   "min": 0.15,
   "max": 1.5,
   "step": 0.05
+ },
+ "soldier_bite_time": {
+  "value": 0.12,
+  "min": 0.03,
+  "max": 0.36,
+  "step": 0.005
+ },
+ "soldier_reach": {
+  "value": 8,
+  "min": 2,
+  "max": 24,
+  "step": 0.5
+ },
+ "soldier_circle_distance": {
+  "value": 4,
+  "min": 1,
+  "max": 12,
+  "step": 0.2
+ },
+ "soldier_circle_speed": {
+  "value": 2.2,
+  "min": 0.6,
+  "max": 6.6,
+  "step": 0.1
+ },
+ "soldier_circle_gap": {
+  "value": 1.7,
+  "min": 0,
+  "max": 3.14,
+  "step": 0.02
  },
  "kamikaze_damage": {
   "value": 4.5,
@@ -350,6 +1043,36 @@
   "max": 20,
   "step": 0.5
  },
+ "kamikaze_haste": {
+  "value": 1.3,
+  "min": 1,
+  "max": 3,
+  "step": 0.05
+ },
+ "kamikaze_reach": {
+  "value": 3,
+  "min": 0.8,
+  "max": 9,
+  "step": 0.1
+ },
+ "kamikaze_wall_reach": {
+  "value": 10,
+  "min": 2.5,
+  "max": 30,
+  "step": 0.5
+ },
+ "kamikaze_regrow_distance": {
+  "value": 6,
+  "min": 1.6,
+  "max": 18,
+  "step": 0.2
+ },
+ "kamikaze_regrow_follow": {
+  "value": 10,
+  "min": 2.5,
+  "max": 30,
+  "step": 0.5
+ },
  "nurse_heal_every": {
   "value": 30,
   "min": 5,
@@ -362,17 +1085,347 @@
   "max": 5,
   "step": 1
  },
+ "lay_cost": {
+  "value": 5,
+  "min": 1,
+  "max": 15,
+  "step": 1
+ },
+ "hatch_time": {
+  "value": 1.2,
+  "min": 0.2,
+  "max": 4,
+  "step": 0.1
+ },
+ "swarm_egg_distance": {
+  "value": 9,
+  "min": 2,
+  "max": 27,
+  "step": 0.5
+ },
+ "swarm_twin_gap": {
+  "value": 4,
+  "min": 1,
+  "max": 12,
+  "step": 0.2
+ },
+ "swarm_weight_soldier": {
+  "value": 5,
+  "min": 0,
+  "max": 10,
+  "step": 0.5
+ },
+ "swarm_weight_kamikaze": {
+  "value": 2,
+  "min": 0,
+  "max": 10,
+  "step": 0.5
+ },
+ "swarm_weight_nurse": {
+  "value": 1.5,
+  "min": 0,
+  "max": 10,
+  "step": 0.5
+ },
+ "swarm_weight_carrier": {
+  "value": 1.5,
+  "min": 0,
+  "max": 10,
+  "step": 0.5
+ },
+ "swarm_helpers_max": {
+  "value": 3,
+  "min": 1,
+  "max": 9,
+  "step": 1
+ },
+ "swarm_follow_distance": {
+  "value": 13,
+  "min": 3,
+  "max": 39,
+  "step": 0.5
+ },
+ "swarm_row_gap": {
+  "value": 8,
+  "min": 2,
+  "max": 24,
+  "step": 0.5
+ },
+ "swarm_stagger": {
+  "value": 2,
+  "min": 0.5,
+  "max": 6,
+  "step": 0.1
+ },
+ "swarm_fan_inner": {
+  "value": 0.6,
+  "min": 0,
+  "max": 3.14,
+  "step": 0.02
+ },
+ "swarm_fan_middle": {
+  "value": 1.1,
+  "min": 0,
+  "max": 3.14,
+  "step": 0.01
+ },
+ "swarm_fan_outer": {
+  "value": 1.5,
+  "min": 0,
+  "max": 3.14,
+  "step": 0.02
+ },
+ "swarm_arrive": {
+  "value": 0.6,
+  "min": 0.16,
+  "max": 1.8,
+  "step": 0.02
+ },
+ "swarm_ease": {
+  "value": 6,
+  "min": 1.6,
+  "max": 18,
+  "step": 0.2
+ },
+ "swarm_rescue_delay": {
+  "value": 10,
+  "min": 0,
+  "max": 60,
+  "step": 1
+ },
+ "fam_damage": {
+  "value": 0.6,
+  "min": 0.1,
+  "max": 3,
+  "step": 0.1
+ },
+ "familiar_distance": {
+  "value": 12,
+  "min": 3,
+  "max": 36,
+  "step": 0.5
+ },
+ "familiar_gap": {
+  "value": 5,
+  "min": 1.2,
+  "max": 15,
+  "step": 0.2
+ },
+ "familiar_side": {
+  "value": 0.5,
+  "min": 0,
+  "max": 3.14,
+  "step": 0.02
+ },
+ "familiar_follow": {
+  "value": 6,
+  "min": 1.6,
+  "max": 18,
+  "step": 0.2
+ },
+ "familiar_spit_every": {
+  "value": 0.8,
+  "min": 0.2,
+  "max": 2.4,
+  "step": 0.05
+ },
+ "familiar_spit_speed": {
+  "value": 160,
+  "min": 40,
+  "max": 480,
+  "step": 10
+ },
+ "familiar_spit_life": {
+  "value": 1.2,
+  "min": 0.3,
+  "max": 3.6,
+  "step": 0.05
+ },
+ "familiar_aphid_rooms": {
+  "value": 3,
+  "min": 1,
+  "max": 9,
+  "step": 1
+ },
+ "familiar_firefly_damage": {
+  "value": 0.8,
+  "min": 0.2,
+  "max": 2.4,
+  "step": 0.05
+ },
+ "familiar_firefly_distance": {
+  "value": 26,
+  "min": 6,
+  "max": 78,
+  "step": 1
+ },
+ "familiar_firefly_speed": {
+  "value": 2.2,
+  "min": 0.6,
+  "max": 6.6,
+  "step": 0.1
+ },
+ "familiar_firefly_reach": {
+  "value": 4,
+  "min": 1,
+  "max": 12,
+  "step": 0.2
+ },
+ "familiar_firefly_every": {
+  "value": 0.4,
+  "min": 0.1,
+  "max": 1.2,
+  "step": 0.02
+ },
  "enemy_contact": {
   "value": 1,
   "min": 1,
   "max": 4,
   "step": 1
  },
+ "foe_graze": {
+  "value": 1,
+  "min": 0.25,
+  "max": 3,
+  "step": 0.05
+ },
+ "foe_flash": {
+  "value": 0.08,
+  "min": 0.02,
+  "max": 0.24,
+  "step": 0.005
+ },
+ "foe_stride": {
+  "value": 5,
+  "min": 1.2,
+  "max": 15,
+  "step": 0.2
+ },
+ "foe_slow": {
+  "value": 0.6,
+  "min": 0.1,
+  "max": 1,
+  "step": 0.05
+ },
+ "foe_flyer_edge": {
+  "value": 6,
+  "min": 1.6,
+  "max": 18,
+  "step": 0.2
+ },
+ "foe_first_attack": {
+  "value": 0.8,
+  "min": 0.2,
+  "max": 2.4,
+  "step": 0.05
+ },
+ "foe_first_attack_spread": {
+  "value": 1.2,
+  "min": 0.3,
+  "max": 3.6,
+  "step": 0.05
+ },
+ "foe_champion_hp": {
+  "value": 2,
+  "min": 1,
+  "max": 3,
+  "step": 0.05
+ },
+ "champion_chance": {
+  "value": 0.12,
+  "min": 0,
+  "max": 1,
+  "step": 0.02
+ },
+ "floor2_hp": {
+  "value": 1.25,
+  "min": 1,
+  "max": 2,
+  "step": 0.05
+ },
+ "floor2_speed": {
+  "value": 1.2,
+  "min": 1,
+  "max": 1.6,
+  "step": 0.05
+ },
+ "floor3_hp": {
+  "value": 1.15,
+  "min": 1,
+  "max": 3,
+  "step": 0.05
+ },
+ "floor3_speed": {
+  "value": 1.1,
+  "min": 1,
+  "max": 3,
+  "step": 0.05
+ },
+ "eshot_life": {
+  "value": 5,
+  "min": 1.2,
+  "max": 15,
+  "step": 0.2
+ },
+ "eshot_radius": {
+  "value": 3,
+  "min": 0.8,
+  "max": 9,
+  "step": 0.1
+ },
+ "eshot_muzzle": {
+  "value": 6,
+  "min": 1.6,
+  "max": 18,
+  "step": 0.2
+ },
+ "eshot_worker_reach": {
+  "value": 2,
+  "min": 0.5,
+  "max": 6,
+  "step": 0.1
+ },
+ "glue_speed": {
+  "value": 70,
+  "min": 30,
+  "max": 160,
+  "step": 5
+ },
+ "wave_start": {
+  "value": 4,
+  "min": 1,
+  "max": 12,
+  "step": 0.2
+ },
+ "wave_speed": {
+  "value": 95,
+  "min": 25,
+  "max": 285,
+  "step": 5
+ },
+ "wave_width": {
+  "value": 4,
+  "min": 1,
+  "max": 12,
+  "step": 0.2
+ },
+ "wave_width_workers": {
+  "value": 3,
+  "min": 0.8,
+  "max": 9,
+  "step": 0.1
+ },
  "termite_hp": {
   "value": 4,
   "min": 1,
   "max": 20,
   "step": 0.5
+ },
+ "termite_radius": {
+  "value": 5,
+  "min": 1.2,
+  "max": 15,
+  "step": 0.2
  },
  "termite_speed": {
   "value": 28,
@@ -386,11 +1439,95 @@
   "max": 260,
   "step": 10
  },
+ "termite_range": {
+  "value": 110,
+  "min": 30,
+  "max": 330,
+  "step": 5
+ },
+ "termite_sway": {
+  "value": 0.7,
+  "min": 0,
+  "max": 3.14,
+  "step": 0.02
+ },
+ "termite_sway_speed": {
+  "value": 2.3,
+  "min": 0.6,
+  "max": 6.9,
+  "step": 0.1
+ },
+ "termite_wind_time": {
+  "value": 0.45,
+  "min": 0.12,
+  "max": 1.36,
+  "step": 0.02
+ },
+ "termite_charge_time": {
+  "value": 0.55,
+  "min": 0.14,
+  "max": 1.64,
+  "step": 0.02
+ },
+ "termite_rest": {
+  "value": 1.6,
+  "min": 0.4,
+  "max": 4.8,
+  "step": 0.1
+ },
+ "termite_rest_spread": {
+  "value": 0.8,
+  "min": 0.2,
+  "max": 2.4,
+  "step": 0.05
+ },
+ "termite_stun": {
+  "value": 1.4,
+  "min": 0.35,
+  "max": 4.2,
+  "step": 0.05
+ },
+ "termite_stun_spread": {
+  "value": 0.6,
+  "min": 0.16,
+  "max": 1.8,
+  "step": 0.02
+ },
  "nasute_hp": {
   "value": 3,
   "min": 1,
   "max": 20,
   "step": 0.5
+ },
+ "nasute_radius": {
+  "value": 5,
+  "min": 1.2,
+  "max": 15,
+  "step": 0.2
+ },
+ "nasute_speed": {
+  "value": 30,
+  "min": 8,
+  "max": 90,
+  "step": 2
+ },
+ "nasute_near": {
+  "value": 75,
+  "min": 20,
+  "max": 225,
+  "step": 5
+ },
+ "nasute_far": {
+  "value": 115,
+  "min": 30,
+  "max": 345,
+  "step": 5
+ },
+ "nasute_circle_speed": {
+  "value": 0.9,
+  "min": 0.2,
+  "max": 2.7,
+  "step": 0.05
  },
  "nasute_fire": {
   "value": 2.2,
@@ -398,16 +1535,52 @@
   "max": 5,
   "step": 0.1
  },
- "glue_speed": {
-  "value": 70,
-  "min": 30,
-  "max": 160,
-  "step": 5
+ "nasute_fire_low": {
+  "value": 0.8,
+  "min": 0.1,
+  "max": 1,
+  "step": 0.05
+ },
+ "nasute_fire_spread": {
+  "value": 0.4,
+  "min": 0.1,
+  "max": 1,
+  "step": 0.05
+ },
+ "nasute_aim_time": {
+  "value": 0.4,
+  "min": 0.1,
+  "max": 1.2,
+  "step": 0.02
+ },
+ "nasute_jets": {
+  "value": 3,
+  "min": 1,
+  "max": 7,
+  "step": 1
+ },
+ "nasute_jet_gap": {
+  "value": 0.28,
+  "min": 0,
+  "max": 1,
+  "step": 0.01
  },
  "beetle_hp": {
   "value": 12,
   "min": 2,
   "max": 40,
+  "step": 1
+ },
+ "beetle_radius": {
+  "value": 7,
+  "min": 1.8,
+  "max": 21,
+  "step": 0.2
+ },
+ "beetle_speed": {
+  "value": 18,
+  "min": 4,
+  "max": 54,
   "step": 1
  },
  "beetle_armor": {
@@ -422,17 +1595,107 @@
   "max": 8,
   "step": 0.25
  },
+ "beetle_slam_low": {
+  "value": 0.85,
+  "min": 0.1,
+  "max": 1,
+  "step": 0.05
+ },
+ "beetle_slam_spread": {
+  "value": 0.3,
+  "min": 0.1,
+  "max": 1,
+  "step": 0.05
+ },
+ "beetle_rear_time": {
+  "value": 0.55,
+  "min": 0.14,
+  "max": 1.64,
+  "step": 0.02
+ },
+ "beetle_wave": {
+  "value": 56,
+  "min": 14,
+  "max": 168,
+  "step": 2
+ },
  "spider_hp": {
   "value": 5,
   "min": 1,
   "max": 20,
   "step": 0.5
  },
+ "spider_radius": {
+  "value": 6,
+  "min": 1.6,
+  "max": 18,
+  "step": 0.2
+ },
  "spider_hop": {
   "value": 110,
   "min": 40,
   "max": 200,
   "step": 5
+ },
+ "spider_hop_time": {
+  "value": 0.8,
+  "min": 0.2,
+  "max": 2.4,
+  "step": 0.05
+ },
+ "spider_hop_distance": {
+  "value": 22,
+  "min": 6,
+  "max": 66,
+  "step": 1
+ },
+ "spider_hop_distance_spread": {
+  "value": 40,
+  "min": 10,
+  "max": 120,
+  "step": 2
+ },
+ "spider_arrive": {
+  "value": 4,
+  "min": 1,
+  "max": 12,
+  "step": 0.2
+ },
+ "spider_edge": {
+  "value": 10,
+  "min": 2.5,
+  "max": 30,
+  "step": 0.5
+ },
+ "spider_pause": {
+  "value": 0.45,
+  "min": 0.12,
+  "max": 1.36,
+  "step": 0.02
+ },
+ "spider_pause_spread": {
+  "value": 0.4,
+  "min": 0.1,
+  "max": 1.2,
+  "step": 0.02
+ },
+ "spider_tell": {
+  "value": 0.35,
+  "min": 0.08,
+  "max": 1.04,
+  "step": 0.02
+ },
+ "spider_web_every": {
+  "value": 2,
+  "min": 1,
+  "max": 6,
+  "step": 1
+ },
+ "spider_web_radius": {
+  "value": 11,
+  "min": 3,
+  "max": 33,
+  "step": 0.5
  },
  "web_slow": {
   "value": 0.55,
@@ -446,17 +1709,257 @@
   "max": 15,
   "step": 0.5
  },
- "floor2_speed": {
-  "value": 1.2,
+ "wasp_hp": {
+  "value": 4,
   "min": 1,
-  "max": 1.6,
+  "max": 20,
+  "step": 0.5
+ },
+ "wasp_radius": {
+  "value": 5,
+  "min": 1.2,
+  "max": 15,
+  "step": 0.2
+ },
+ "wasp_approach": {
+  "value": 50,
+  "min": 12,
+  "max": 150,
+  "step": 2
+ },
+ "wasp_circle": {
+  "value": 40,
+  "min": 10,
+  "max": 120,
+  "step": 2
+ },
+ "wasp_circle_angle": {
+  "value": 1.3,
+  "min": 0,
+  "max": 3.14,
+  "step": 0.02
+ },
+ "wasp_distance": {
+  "value": 55,
+  "min": 14,
+  "max": 164,
+  "step": 2
+ },
+ "wasp_back_off": {
+  "value": 0.4,
+  "min": 0.1,
+  "max": 1,
   "step": 0.05
  },
- "floor2_hp": {
-  "value": 1.25,
-  "min": 1,
-  "max": 2,
+ "wasp_range": {
+  "value": 120,
+  "min": 30,
+  "max": 360,
+  "step": 5
+ },
+ "wasp_wind_time": {
+  "value": 0.4,
+  "min": 0.1,
+  "max": 1.2,
+  "step": 0.02
+ },
+ "wasp_charge": {
+  "value": 185,
+  "min": 50,
+  "max": 560,
+  "step": 10
+ },
+ "wasp_charge_time": {
+  "value": 0.45,
+  "min": 0.12,
+  "max": 1.36,
+  "step": 0.02
+ },
+ "wasp_rest": {
+  "value": 1.4,
+  "min": 0.35,
+  "max": 4.2,
   "step": 0.05
+ },
+ "wasp_rest_spread": {
+  "value": 1,
+  "min": 0.25,
+  "max": 3,
+  "step": 0.05
+ },
+ "gnat_hp": {
+  "value": 1,
+  "min": 0.5,
+  "max": 5,
+  "step": 0.5
+ },
+ "gnat_radius": {
+  "value": 3,
+  "min": 0.8,
+  "max": 9,
+  "step": 0.1
+ },
+ "gnat_speed": {
+  "value": 55,
+  "min": 14,
+  "max": 164,
+  "step": 2
+ },
+ "gnat_sway": {
+  "value": 1.2,
+  "min": 0,
+  "max": 3.14,
+  "step": 0.02
+ },
+ "gnat_sway_speed": {
+  "value": 6,
+  "min": 1.6,
+  "max": 18,
+  "step": 0.2
+ },
+ "gnat_group": {
+  "value": 3,
+  "min": 1,
+  "max": 6,
+  "step": 1
+ },
+ "gnat_group_gap": {
+  "value": 5,
+  "min": 1.2,
+  "max": 15,
+  "step": 0.2
+ },
+ "worm_hp": {
+  "value": 6,
+  "min": 1,
+  "max": 20,
+  "step": 0.5
+ },
+ "worm_radius": {
+  "value": 6,
+  "min": 1.6,
+  "max": 18,
+  "step": 0.2
+ },
+ "worm_speed": {
+  "value": 40,
+  "min": 10,
+  "max": 120,
+  "step": 2
+ },
+ "worm_first_dive": {
+  "value": 1,
+  "min": 0.25,
+  "max": 3,
+  "step": 0.05
+ },
+ "worm_dive_time": {
+  "value": 2,
+  "min": 0.5,
+  "max": 6,
+  "step": 0.1
+ },
+ "worm_dive_spread": {
+  "value": 1,
+  "min": 0.25,
+  "max": 3,
+  "step": 0.05
+ },
+ "worm_up_time": {
+  "value": 1.6,
+  "min": 0.4,
+  "max": 4.8,
+  "step": 0.1
+ },
+ "worm_spit_delay": {
+  "value": 0.5,
+  "min": 0.12,
+  "max": 1.5,
+  "step": 0.02
+ },
+ "worm_jets": {
+  "value": 4,
+  "min": 2,
+  "max": 10,
+  "step": 1
+ },
+ "worm_tell": {
+  "value": 0.45,
+  "min": 0.12,
+  "max": 1.36,
+  "step": 0.02
+ },
+ "roller_hp": {
+  "value": 7,
+  "min": 1,
+  "max": 20,
+  "step": 0.5
+ },
+ "roller_radius": {
+  "value": 6,
+  "min": 1.6,
+  "max": 18,
+  "step": 0.2
+ },
+ "roller_speed": {
+  "value": 115,
+  "min": 30,
+  "max": 345,
+  "step": 5
+ },
+ "roller_roll_time": {
+  "value": 2.5,
+  "min": 0.6,
+  "max": 7.5,
+  "step": 0.1
+ },
+ "roller_rest_time": {
+  "value": 1.2,
+  "min": 0.3,
+  "max": 3.6,
+  "step": 0.05
+ },
+ "roller_tell": {
+  "value": 0.4,
+  "min": 0.1,
+  "max": 1.2,
+  "step": 0.02
+ },
+ "boss_contact": {
+  "value": 1,
+  "min": 1,
+  "max": 4,
+  "step": 1
+ },
+ "boss_slow": {
+  "value": 0.7,
+  "min": 0.1,
+  "max": 1,
+  "step": 0.05
+ },
+ "boss_phase2": {
+  "value": 0.5,
+  "min": 0,
+  "max": 1,
+  "step": 0.02
+ },
+ "boss_spawn_time": {
+  "value": 1.2,
+  "min": 0.3,
+  "max": 3.6,
+  "step": 0.05
+ },
+ "boss_minions_max": {
+  "value": 4,
+  "min": 1,
+  "max": 12,
+  "step": 1
+ },
+ "boss_item_y": {
+  "value": 40,
+  "min": 10,
+  "max": 120,
+  "step": 2
  },
  "centipede_hp": {
   "value": 140,
@@ -464,23 +1967,737 @@
   "max": 400,
   "step": 10
  },
+ "centi_radius": {
+  "value": 7,
+  "min": 1.8,
+  "max": 21,
+  "step": 0.2
+ },
+ "centi_segments": {
+  "value": 9,
+  "min": 3,
+  "max": 16,
+  "step": 1
+ },
+ "centi_segment_gap": {
+  "value": 9,
+  "min": 2,
+  "max": 27,
+  "step": 0.5
+ },
+ "centi_segment_radius": {
+  "value": 6,
+  "min": 1.6,
+  "max": 18,
+  "step": 0.2
+ },
+ "centi_segment_touch": {
+  "value": 5,
+  "min": 1.2,
+  "max": 15,
+  "step": 0.2
+ },
+ "centi_speed": {
+  "value": 55,
+  "min": 14,
+  "max": 164,
+  "step": 2
+ },
+ "centi_speed2": {
+  "value": 72,
+  "min": 20,
+  "max": 215,
+  "step": 5
+ },
+ "centi_turn": {
+  "value": 2.6,
+  "min": 0.6,
+  "max": 7.8,
+  "step": 0.1
+ },
+ "centi_goal_time": {
+  "value": 2.4,
+  "min": 0.6,
+  "max": 7.2,
+  "step": 0.1
+ },
+ "centi_goal_reach": {
+  "value": 16,
+  "min": 4,
+  "max": 48,
+  "step": 1
+ },
+ "centi_goal_edge_x": {
+  "value": 24,
+  "min": 6,
+  "max": 72,
+  "step": 1
+ },
+ "centi_goal_edge_y": {
+  "value": 20,
+  "min": 5,
+  "max": 60,
+  "step": 1
+ },
+ "centi_first_goal_x": {
+  "value": 220,
+  "min": 24,
+  "max": 248,
+  "step": 4
+ },
+ "centi_first_goal_y": {
+  "value": 100,
+  "min": 20,
+  "max": 124,
+  "step": 4
+ },
+ "centi_edge": {
+  "value": 8,
+  "min": 2,
+  "max": 24,
+  "step": 0.5
+ },
+ "centi_first_lunge": {
+  "value": 3,
+  "min": 0.8,
+  "max": 9,
+  "step": 0.1
+ },
+ "centi_lunge_every": {
+  "value": 4,
+  "min": 1,
+  "max": 12,
+  "step": 0.2
+ },
+ "centi_lunge_every2": {
+  "value": 2.8,
+  "min": 0.7,
+  "max": 8.4,
+  "step": 0.1
+ },
+ "centi_wind_time": {
+  "value": 0.55,
+  "min": 0.14,
+  "max": 1.64,
+  "step": 0.02
+ },
+ "centi_wind_speed": {
+  "value": 14,
+  "min": 3.5,
+  "max": 42,
+  "step": 0.5
+ },
+ "centi_wind_turn": {
+  "value": 6,
+  "min": 1.6,
+  "max": 18,
+  "step": 0.2
+ },
+ "centi_lunge_time": {
+  "value": 0.85,
+  "min": 0.2,
+  "max": 2.55,
+  "step": 0.05
+ },
+ "centi_lunge_speed": {
+  "value": 140,
+  "min": 35,
+  "max": 420,
+  "step": 5
+ },
+ "centi_venom_first": {
+  "value": 3,
+  "min": 0.8,
+  "max": 9,
+  "step": 0.1
+ },
+ "centi_venom_every": {
+  "value": 3.2,
+  "min": 0.8,
+  "max": 9.6,
+  "step": 0.2
+ },
+ "centi_venom_jets": {
+  "value": 8,
+  "min": 3,
+  "max": 16,
+  "step": 1
+ },
+ "centi_venom_speed": {
+  "value": 60,
+  "min": 16,
+  "max": 180,
+  "step": 2
+ },
+ "centi_tell": {
+  "value": 0.45,
+  "min": 0.12,
+  "max": 1.36,
+  "step": 0.02
+ },
+ "rhino_hp": {
+  "value": 160,
+  "min": 30,
+  "max": 500,
+  "step": 10
+ },
+ "rhino_radius": {
+  "value": 12,
+  "min": 3,
+  "max": 36,
+  "step": 0.5
+ },
+ "rhino_first_charge": {
+  "value": 1.4,
+  "min": 0.35,
+  "max": 4.2,
+  "step": 0.05
+ },
+ "rhino_aim_time": {
+  "value": 1.2,
+  "min": 0.3,
+  "max": 3.6,
+  "step": 0.05
+ },
+ "rhino_aim_time2": {
+  "value": 0.8,
+  "min": 0.2,
+  "max": 2.4,
+  "step": 0.05
+ },
+ "rhino_turn": {
+  "value": 3,
+  "min": 0.8,
+  "max": 9,
+  "step": 0.1
+ },
+ "rhino_speed": {
+  "value": 210,
+  "min": 50,
+  "max": 630,
+  "step": 10
+ },
+ "rhino_speed2": {
+  "value": 250,
+  "min": 60,
+  "max": 750,
+  "step": 10
+ },
+ "rhino_stun_time": {
+  "value": 1,
+  "min": 0.25,
+  "max": 3,
+  "step": 0.05
+ },
+ "rhino_wave": {
+  "value": 70,
+  "min": 20,
+  "max": 210,
+  "step": 5
+ },
+ "rhino_jets": {
+  "value": 8,
+  "min": 3,
+  "max": 16,
+  "step": 1
+ },
+ "rhino_jet_speed": {
+  "value": 70,
+  "min": 20,
+  "max": 210,
+  "step": 5
+ },
+ "rhino_tell": {
+  "value": 0.5,
+  "min": 0.12,
+  "max": 1.5,
+  "step": 0.02
+ },
  "termite_queen_hp": {
   "value": 320,
   "min": 60,
   "max": 800,
   "step": 10
  },
- "rooms_floor1": {
-  "value": 10,
-  "min": 6,
-  "max": 16,
+ "tqueen_radius": {
+  "value": 18,
+  "min": 4,
+  "max": 54,
   "step": 1
  },
- "rooms_floor2": {
-  "value": 12,
-  "min": 6,
-  "max": 18,
+ "tqueen_phase2": {
+  "value": 0.6,
+  "min": 0,
+  "max": 1,
+  "step": 0.02
+ },
+ "tqueen_phase3": {
+  "value": 0.25,
+  "min": 0,
+  "max": 1,
+  "step": 0.01
+ },
+ "tqueen_stride": {
+  "value": 2,
+  "min": 0.5,
+  "max": 6,
+  "step": 0.1
+ },
+ "tqueen_sway": {
+  "value": 72,
+  "min": 20,
+  "max": 215,
+  "step": 5
+ },
+ "tqueen_sway_speed": {
+  "value": 0.45,
+  "min": 0.12,
+  "max": 1.36,
+  "step": 0.02
+ },
+ "tqueen_home_y": {
+  "value": 34,
+  "min": 8,
+  "max": 102,
+  "step": 2
+ },
+ "tqueen_speed_x": {
+  "value": 30,
+  "min": 8,
+  "max": 90,
+  "step": 2
+ },
+ "tqueen_speed_y": {
+  "value": 20,
+  "min": 5,
+  "max": 60,
   "step": 1
+ },
+ "tqueen_crawl": {
+  "value": 14,
+  "min": 3.5,
+  "max": 42,
+  "step": 0.5
+ },
+ "tqueen_edge": {
+  "value": 24,
+  "min": 6,
+  "max": 72,
+  "step": 1
+ },
+ "tqueen_edge_bottom": {
+  "value": 34,
+  "min": 8,
+  "max": 102,
+  "step": 2
+ },
+ "tqueen_fan_first": {
+  "value": 2,
+  "min": 0.5,
+  "max": 6,
+  "step": 0.1
+ },
+ "tqueen_fan_every": {
+  "value": 2.4,
+  "min": 0.6,
+  "max": 7.2,
+  "step": 0.1
+ },
+ "tqueen_fan_every3": {
+  "value": 1.6,
+  "min": 0.4,
+  "max": 4.8,
+  "step": 0.1
+ },
+ "tqueen_fan_jets": {
+  "value": 5,
+  "min": 1,
+  "max": 11,
+  "step": 1
+ },
+ "tqueen_fan_gap": {
+  "value": 0.24,
+  "min": 0,
+  "max": 1,
+  "step": 0.02
+ },
+ "tqueen_mouth": {
+  "value": 10,
+  "min": 2.5,
+  "max": 30,
+  "step": 0.5
+ },
+ "tqueen_brood_first": {
+  "value": 4,
+  "min": 1,
+  "max": 12,
+  "step": 0.2
+ },
+ "tqueen_brood_every": {
+  "value": 7,
+  "min": 1.8,
+  "max": 21,
+  "step": 0.2
+ },
+ "tqueen_brood_time": {
+  "value": 0.6,
+  "min": 0.16,
+  "max": 1.8,
+  "step": 0.02
+ },
+ "tqueen_brood_x": {
+  "value": 26,
+  "min": 6,
+  "max": 78,
+  "step": 1
+ },
+ "tqueen_brood_y": {
+  "value": 22,
+  "min": 6,
+  "max": 66,
+  "step": 1
+ },
+ "tqueen_brood_edge": {
+  "value": 12,
+  "min": 3,
+  "max": 36,
+  "step": 0.5
+ },
+ "tqueen_spiral_first": {
+  "value": 6,
+  "min": 1.6,
+  "max": 18,
+  "step": 0.2
+ },
+ "tqueen_spiral_every": {
+  "value": 9,
+  "min": 2,
+  "max": 27,
+  "step": 0.5
+ },
+ "tqueen_spiral_time": {
+  "value": 3,
+  "min": 0.8,
+  "max": 9,
+  "step": 0.1
+ },
+ "tqueen_spiral_step": {
+  "value": 0.14,
+  "min": 0.035,
+  "max": 0.42,
+  "step": 0.005
+ },
+ "tqueen_spiral_turn": {
+  "value": 0.45,
+  "min": 0,
+  "max": 3.14,
+  "step": 0.01
+ },
+ "tqueen_spiral_speed": {
+  "value": 55,
+  "min": 14,
+  "max": 164,
+  "step": 2
+ },
+ "tqueen_tell": {
+  "value": 0.5,
+  "min": 0.12,
+  "max": 1.5,
+  "step": 0.02
+ },
+ "mantis_hp": {
+  "value": 280,
+  "min": 50,
+  "max": 800,
+  "step": 10
+ },
+ "mantis_radius": {
+  "value": 10,
+  "min": 2.5,
+  "max": 30,
+  "step": 0.5
+ },
+ "mantis_near": {
+  "value": 50,
+  "min": 12,
+  "max": 150,
+  "step": 2
+ },
+ "mantis_far": {
+  "value": 80,
+  "min": 20,
+  "max": 240,
+  "step": 5
+ },
+ "mantis_speed": {
+  "value": 45,
+  "min": 12,
+  "max": 136,
+  "step": 2
+ },
+ "mantis_speed2": {
+  "value": 60,
+  "min": 16,
+  "max": 180,
+  "step": 2
+ },
+ "mantis_fan_first": {
+  "value": 1.4,
+  "min": 0.35,
+  "max": 4.2,
+  "step": 0.05
+ },
+ "mantis_fan_every": {
+  "value": 2.2,
+  "min": 0.6,
+  "max": 6.6,
+  "step": 0.1
+ },
+ "mantis_fan_every2": {
+  "value": 1.6,
+  "min": 0.4,
+  "max": 4.8,
+  "step": 0.1
+ },
+ "mantis_fan_jets": {
+  "value": 7,
+  "min": 1,
+  "max": 13,
+  "step": 1
+ },
+ "mantis_fan_gap": {
+  "value": 0.18,
+  "min": 0,
+  "max": 1,
+  "step": 0.02
+ },
+ "mantis_fan_speed": {
+  "value": 85,
+  "min": 20,
+  "max": 255,
+  "step": 5
+ },
+ "mantis_leap_every": {
+  "value": 5,
+  "min": 1.2,
+  "max": 15,
+  "step": 0.2
+ },
+ "mantis_leap_time": {
+  "value": 0.5,
+  "min": 0.12,
+  "max": 1.5,
+  "step": 0.02
+ },
+ "mantis_leap_pull": {
+  "value": 8,
+  "min": 2,
+  "max": 24,
+  "step": 0.5
+ },
+ "mantis_leap_spread_x": {
+  "value": 120,
+  "min": 30,
+  "max": 360,
+  "step": 5
+ },
+ "mantis_leap_spread_y": {
+  "value": 80,
+  "min": 20,
+  "max": 240,
+  "step": 5
+ },
+ "mantis_edge": {
+  "value": 20,
+  "min": 5,
+  "max": 60,
+  "step": 1
+ },
+ "mantis_wave": {
+  "value": 50,
+  "min": 12,
+  "max": 150,
+  "step": 2
+ },
+ "mantis_tell": {
+  "value": 0.45,
+  "min": 0.12,
+  "max": 1.36,
+  "step": 0.02
+ },
+ "wasp_queen_hp": {
+  "value": 420,
+  "min": 80,
+  "max": 1000,
+  "step": 10
+ },
+ "wqueen_radius": {
+  "value": 14,
+  "min": 3.5,
+  "max": 42,
+  "step": 0.5
+ },
+ "wqueen_stride": {
+  "value": 6,
+  "min": 1.6,
+  "max": 18,
+  "step": 0.2
+ },
+ "wqueen_sway_x": {
+  "value": 90,
+  "min": 20,
+  "max": 270,
+  "step": 5
+ },
+ "wqueen_sway_y": {
+  "value": 14,
+  "min": 3.5,
+  "max": 42,
+  "step": 0.5
+ },
+ "wqueen_sway_speed_x": {
+  "value": 0.7,
+  "min": 0.18,
+  "max": 2.1,
+  "step": 0.02
+ },
+ "wqueen_sway_speed_y": {
+  "value": 1.3,
+  "min": 0.3,
+  "max": 3.9,
+  "step": 0.05
+ },
+ "wqueen_home_y": {
+  "value": 34,
+  "min": 8,
+  "max": 102,
+  "step": 2
+ },
+ "wqueen_hover_pull": {
+  "value": 1.5,
+  "min": 0.4,
+  "max": 4.5,
+  "step": 0.1
+ },
+ "wqueen_edge": {
+  "value": 14,
+  "min": 3.5,
+  "max": 42,
+  "step": 0.5
+ },
+ "wqueen_spit_first": {
+  "value": 1.4,
+  "min": 0.35,
+  "max": 4.2,
+  "step": 0.05
+ },
+ "wqueen_spit_every": {
+  "value": 1.4,
+  "min": 0.35,
+  "max": 4.2,
+  "step": 0.05
+ },
+ "wqueen_spit_every2": {
+  "value": 1,
+  "min": 0.25,
+  "max": 3,
+  "step": 0.05
+ },
+ "wqueen_spit_jets": {
+  "value": 3,
+  "min": 1,
+  "max": 9,
+  "step": 1
+ },
+ "wqueen_spit_gap": {
+  "value": 0.15,
+  "min": 0,
+  "max": 1,
+  "step": 0.01
+ },
+ "wqueen_spit_speed": {
+  "value": 95,
+  "min": 25,
+  "max": 285,
+  "step": 5
+ },
+ "wqueen_call_first": {
+  "value": 4,
+  "min": 1,
+  "max": 12,
+  "step": 0.2
+ },
+ "wqueen_call_every": {
+  "value": 8,
+  "min": 2,
+  "max": 24,
+  "step": 0.5
+ },
+ "wqueen_call_x": {
+  "value": 20,
+  "min": 5,
+  "max": 60,
+  "step": 1
+ },
+ "wqueen_call_y": {
+  "value": 10,
+  "min": 2.5,
+  "max": 30,
+  "step": 0.5
+ },
+ "wqueen_call_edge": {
+  "value": 10,
+  "min": 2.5,
+  "max": 30,
+  "step": 0.5
+ },
+ "wqueen_dive_first": {
+  "value": 5,
+  "min": 1.2,
+  "max": 15,
+  "step": 0.2
+ },
+ "wqueen_dive_every": {
+  "value": 6,
+  "min": 1.6,
+  "max": 18,
+  "step": 0.2
+ },
+ "wqueen_dive_time": {
+  "value": 0.6,
+  "min": 0.16,
+  "max": 1.8,
+  "step": 0.02
+ },
+ "wqueen_dive_speed": {
+  "value": 200,
+  "min": 50,
+  "max": 600,
+  "step": 10
+ },
+ "wqueen_ring_every": {
+  "value": 4,
+  "min": 1,
+  "max": 12,
+  "step": 0.2
+ },
+ "wqueen_ring_jets": {
+  "value": 10,
+  "min": 3,
+  "max": 20,
+  "step": 1
+ },
+ "wqueen_ring_speed": {
+  "value": 60,
+  "min": 16,
+  "max": 180,
+  "step": 2
+ },
+ "wqueen_tell": {
+  "value": 0.45,
+  "min": 0.12,
+  "max": 1.36,
+  "step": 0.02
  },
  "budget_start": {
   "value": 4,
@@ -488,17 +2705,23 @@
   "max": 10,
   "step": 0.5
  },
- "budget_per_room": {
-  "value": 1.6,
-  "min": 0,
-  "max": 4,
-  "step": 0.1
- },
  "budget_floor2": {
   "value": 7,
   "min": 2,
   "max": 16,
   "step": 0.5
+ },
+ "budget_floor3": {
+  "value": 10,
+  "min": 2,
+  "max": 20,
+  "step": 0.5
+ },
+ "budget_per_room": {
+  "value": 1.6,
+  "min": 0,
+  "max": 4,
+  "step": 0.1
  },
  "budget_max1": {
   "value": 9,
@@ -512,11 +2735,419 @@
   "max": 24,
   "step": 1
  },
+ "budget_max3": {
+  "value": 18,
+  "min": 4,
+  "max": 28,
+  "step": 1
+ },
+ "budget_beetle_depth": {
+  "value": 3,
+  "min": 0,
+  "max": 9,
+  "step": 1
+ },
+ "challenge_waves": {
+  "value": 3,
+  "min": 1,
+  "max": 3,
+  "step": 1
+ },
+ "challenge_budget1": {
+  "value": 6,
+  "min": 1.6,
+  "max": 18,
+  "step": 0.2
+ },
+ "challenge_budget2": {
+  "value": 8,
+  "min": 2,
+  "max": 24,
+  "step": 0.5
+ },
+ "challenge_budget3": {
+  "value": 10,
+  "min": 2.5,
+  "max": 30,
+  "step": 0.5
+ },
+ "challenge_budget_per_floor": {
+  "value": 4,
+  "min": 1,
+  "max": 12,
+  "step": 0.2
+ },
+ "challenge_pause": {
+  "value": 0.9,
+  "min": 0.2,
+  "max": 2.7,
+  "step": 0.05
+ },
+ "cost_termite": {
+  "value": 2,
+  "min": 1,
+  "max": 10,
+  "step": 1
+ },
+ "cost_nasute": {
+  "value": 2,
+  "min": 1,
+  "max": 10,
+  "step": 1
+ },
+ "cost_beetle": {
+  "value": 4,
+  "min": 1,
+  "max": 10,
+  "step": 1
+ },
+ "cost_spider": {
+  "value": 3,
+  "min": 1,
+  "max": 10,
+  "step": 1
+ },
+ "cost_wasp": {
+  "value": 3,
+  "min": 1,
+  "max": 10,
+  "step": 1
+ },
+ "cost_gnat": {
+  "value": 2,
+  "min": 1,
+  "max": 10,
+  "step": 1
+ },
+ "cost_worm": {
+  "value": 3,
+  "min": 1,
+  "max": 10,
+  "step": 1
+ },
+ "cost_roller": {
+  "value": 3,
+  "min": 1,
+  "max": 10,
+  "step": 1
+ },
+ "weight1_termite": {
+  "value": 3,
+  "min": 0,
+  "max": 10,
+  "step": 0.5
+ },
+ "weight1_nasute": {
+  "value": 2,
+  "min": 0,
+  "max": 10,
+  "step": 0.5
+ },
+ "weight1_gnat": {
+  "value": 2,
+  "min": 0,
+  "max": 10,
+  "step": 0.5
+ },
+ "weight1_beetle": {
+  "value": 1,
+  "min": 0,
+  "max": 10,
+  "step": 0.5
+ },
+ "weight2_termite": {
+  "value": 2,
+  "min": 0,
+  "max": 10,
+  "step": 0.5
+ },
+ "weight2_nasute": {
+  "value": 2,
+  "min": 0,
+  "max": 10,
+  "step": 0.5
+ },
+ "weight2_beetle": {
+  "value": 2,
+  "min": 0,
+  "max": 10,
+  "step": 0.5
+ },
+ "weight2_spider": {
+  "value": 3,
+  "min": 0,
+  "max": 10,
+  "step": 0.5
+ },
+ "weight2_roller": {
+  "value": 2,
+  "min": 0,
+  "max": 10,
+  "step": 0.5
+ },
+ "weight2_worm": {
+  "value": 2,
+  "min": 0,
+  "max": 10,
+  "step": 0.5
+ },
+ "weight3_wasp": {
+  "value": 3,
+  "min": 0,
+  "max": 10,
+  "step": 0.5
+ },
+ "weight3_gnat": {
+  "value": 2,
+  "min": 0,
+  "max": 10,
+  "step": 0.5
+ },
+ "weight3_worm": {
+  "value": 2,
+  "min": 0,
+  "max": 10,
+  "step": 0.5
+ },
+ "weight3_roller": {
+  "value": 2,
+  "min": 0,
+  "max": 10,
+  "step": 0.5
+ },
+ "weight3_spider": {
+  "value": 2,
+  "min": 0,
+  "max": 10,
+  "step": 0.5
+ },
+ "weight3_nasute": {
+  "value": 1,
+  "min": 0,
+  "max": 10,
+  "step": 0.5
+ },
+ "spawn_time": {
+  "value": 0.5,
+  "min": 0.12,
+  "max": 1.5,
+  "step": 0.02
+ },
+ "spawn_distance": {
+  "value": 64,
+  "min": 16,
+  "max": 192,
+  "step": 2
+ },
+ "spawn_gap": {
+  "value": 14,
+  "min": 3.5,
+  "max": 42,
+  "step": 0.5
+ },
+ "spawn_groups_max": {
+  "value": 7,
+  "min": 1,
+  "max": 12,
+  "step": 1
+ },
+ "spawn_fallback_y": {
+  "value": 40,
+  "min": 10,
+  "max": 120,
+  "step": 2
+ },
+ "spawn_intro_termites": {
+  "value": 2,
+  "min": 1,
+  "max": 6,
+  "step": 1
+ },
+ "spawn_intro_distance": {
+  "value": 72,
+  "min": 20,
+  "max": 215,
+  "step": 5
+ },
+ "rooms_floor1": {
+  "value": 10,
+  "min": 9,
+  "max": 18,
+  "step": 1
+ },
+ "rooms_floor2": {
+  "value": 12,
+  "min": 9,
+  "max": 18,
+  "step": 1
+ },
+ "rooms_floor3": {
+  "value": 13,
+  "min": 9,
+  "max": 18,
+  "step": 1
+ },
+ "plan_skip_chance": {
+  "value": 0.5,
+  "min": 0,
+  "max": 0.9,
+  "step": 0.05
+ },
+ "plan_boss_depth": {
+  "value": 3,
+  "min": 1,
+  "max": 3,
+  "step": 1
+ },
+ "plan_treasure_depth": {
+  "value": 2,
+  "min": 1,
+  "max": 6,
+  "step": 1
+ },
+ "plan_treasure_depth_max": {
+  "value": 3,
+  "min": 1,
+  "max": 9,
+  "step": 1
+ },
+ "room_crumbs": {
+  "value": 3,
+  "min": 1,
+  "max": 9,
+  "step": 1
+ },
+ "room_crumbs_gap": {
+  "value": 12,
+  "min": 3,
+  "max": 36,
+  "step": 0.5
+ },
+ "room_secret_crumbs_gap": {
+  "value": 16,
+  "min": 4,
+  "max": 48,
+  "step": 1
+ },
+ "room_secret_crumbs_y": {
+  "value": 110,
+  "min": 30,
+  "max": 330,
+  "step": 5
+ },
+ "room_curse_cost": {
+  "value": 2,
+  "min": 0,
+  "max": 6,
+  "step": 1
+ },
+ "room_curse_rarity": {
+  "value": 2,
+  "min": 0,
+  "max": 4,
+  "step": 1
+ },
+ "room_trapdoor_radius": {
+  "value": 8,
+  "min": 2,
+  "max": 24,
+  "step": 0.5
+ },
+ "secret_wall_hp": {
+  "value": 8,
+  "min": 1,
+  "max": 30,
+  "step": 1
+ },
+ "secret_wall_radius": {
+  "value": 8,
+  "min": 2,
+  "max": 24,
+  "step": 0.5
+ },
+ "secret_wall_shot_reach": {
+  "value": 10,
+  "min": 2.5,
+  "max": 30,
+  "step": 0.5
+ },
+ "secret_wall_aim_reach": {
+  "value": 40,
+  "min": 10,
+  "max": 120,
+  "step": 2
+ },
+ "secret_wall_flash": {
+  "value": 0.1,
+  "min": 0.025,
+  "max": 0.3,
+  "step": 0.005
+ },
+ "trap_spread": {
+  "value": 3,
+  "min": 0,
+  "max": 9,
+  "step": 1
+ },
+ "trap_spike_chance": {
+  "value": 0.6,
+  "min": 0,
+  "max": 1,
+  "step": 0.02
+ },
+ "trap_spike_damage": {
+  "value": 1,
+  "min": 1,
+  "max": 4,
+  "step": 1
+ },
+ "trap_spike_radius": {
+  "value": 7,
+  "min": 1.8,
+  "max": 21,
+  "step": 0.2
+ },
+ "trap_spike_radius_workers": {
+  "value": 6,
+  "min": 1.6,
+  "max": 18,
+  "step": 0.2
+ },
+ "trap_honey_radius": {
+  "value": 9,
+  "min": 2,
+  "max": 27,
+  "step": 0.5
+ },
+ "trap_honey_slow": {
+  "value": 0.6,
+  "min": 0.1,
+  "max": 1,
+  "step": 0.05
+ },
+ "trap_honey_time": {
+  "value": 0.2,
+  "min": 0.05,
+  "max": 0.6,
+  "step": 0.01
+ },
  "food_drop": {
   "value": 0.25,
   "min": 0,
   "max": 1,
   "step": 0.05
+ },
+ "drop_harvest_factor": {
+  "value": 2,
+  "min": 1,
+  "max": 3,
+  "step": 0.05
+ },
+ "drop_champion_heart": {
+  "value": 0.3,
+  "min": 0,
+  "max": 1,
+  "step": 0.02
  },
  "egg_drop": {
   "value": 0.18,
@@ -529,6 +3160,168 @@
   "min": 0,
   "max": 1,
   "step": 0.05
+ },
+ "drop_room_food_until": {
+  "value": 0.85,
+  "min": 0,
+  "max": 1,
+  "step": 0.01
+ },
+ "drop_room_food_spread": {
+  "value": 3,
+  "min": 1,
+  "max": 9,
+  "step": 1
+ },
+ "key_drop": {
+  "value": 0.1,
+  "min": 0,
+  "max": 1,
+  "step": 0.02
+ },
+ "drop_speed": {
+  "value": 40,
+  "min": 10,
+  "max": 120,
+  "step": 2
+ },
+ "drop_speed_spread": {
+  "value": 50,
+  "min": 12,
+  "max": 150,
+  "step": 2
+ },
+ "drop_drag": {
+  "value": 0.9,
+  "min": 0.1,
+  "max": 1,
+  "step": 0.05
+ },
+ "drop_edge": {
+  "value": 4,
+  "min": 1,
+  "max": 12,
+  "step": 0.2
+ },
+ "drop_fly_time": {
+  "value": 0.45,
+  "min": 0.12,
+  "max": 1.36,
+  "step": 0.02
+ },
+ "pickup_radius": {
+  "value": 7,
+  "min": 1.8,
+  "max": 21,
+  "step": 0.2
+ },
+ "pickup_speed": {
+  "value": 60,
+  "min": 16,
+  "max": 180,
+  "step": 2
+ },
+ "pickup_acceleration": {
+  "value": 260,
+  "min": 60,
+  "max": 780,
+  "step": 10
+ },
+ "pickup_speed_max": {
+  "value": 170,
+  "min": 40,
+  "max": 510,
+  "step": 10
+ },
+ "pickup_food": {
+  "value": 1,
+  "min": 1,
+  "max": 4,
+  "step": 1
+ },
+ "pickup_bigfood": {
+  "value": 3,
+  "min": 1,
+  "max": 9,
+  "step": 1
+ },
+ "pickup_heart": {
+  "value": 2,
+  "min": 1,
+  "max": 6,
+  "step": 1
+ },
+ "pickup_key": {
+  "value": 1,
+  "min": 1,
+  "max": 4,
+  "step": 1
+ },
+ "chest_chance": {
+  "value": 0.12,
+  "min": 0,
+  "max": 1,
+  "step": 0.02
+ },
+ "chest_reach": {
+  "value": 10,
+  "min": 2.5,
+  "max": 30,
+  "step": 0.5
+ },
+ "chest_left": {
+  "value": 72,
+  "min": 20,
+  "max": 215,
+  "step": 5
+ },
+ "chest_top": {
+  "value": 40,
+  "min": 10,
+  "max": 120,
+  "step": 2
+ },
+ "chest_width": {
+  "value": 128,
+  "min": 30,
+  "max": 385,
+  "step": 5
+ },
+ "chest_height": {
+  "value": 64,
+  "min": 16,
+  "max": 192,
+  "step": 2
+ },
+ "chest_item_chance": {
+  "value": 0.2,
+  "min": 0,
+  "max": 1,
+  "step": 0.02
+ },
+ "chest_item_distance": {
+  "value": 18,
+  "min": 4,
+  "max": 54,
+  "step": 1
+ },
+ "chest_item_edge": {
+  "value": 14,
+  "min": 3.5,
+  "max": 42,
+  "step": 0.5
+ },
+ "chest_drops": {
+  "value": 2,
+  "min": 1,
+  "max": 6,
+  "step": 1
+ },
+ "chest_drops_spread": {
+  "value": 3,
+  "min": 1,
+  "max": 9,
+  "step": 1
  },
  "price_item": {
   "value": 15,
@@ -548,52 +3341,106 @@
   "max": 20,
   "step": 1
  },
- "secret_wall_hp": {
-  "value": 8,
+ "price_key": {
+  "value": 4,
   "min": 1,
-  "max": 30,
+  "max": 20,
   "step": 1
  },
- "shake_px": {
-  "value": 4.0,
-  "min": 0,
-  "max": 10,
-  "step": 0.5
- },
- "shake_full": {
-  "value": 0.4,
+ "price_harvest_factor": {
+  "value": 0.7,
   "min": 0.1,
   "max": 1,
   "step": 0.05
  },
- "hitstop_kill": {
-  "value": 0.035,
-  "min": 0,
-  "max": 0.15,
-  "step": 0.005
- },
- "hitstop_hurt": {
-  "value": 0.08,
-  "min": 0,
-  "max": 0.2,
-  "step": 0.01
- },
- "corpse_time": {
-  "value": 0.7,
-  "min": 0.2,
-  "max": 2,
-  "step": 0.1
- },
- "recoil_px": {
-  "value": 1.5,
-  "min": 0,
-  "max": 4,
+ "offer_reach": {
+  "value": 9,
+  "min": 2,
+  "max": 27,
   "step": 0.5
  },
- "sfx_pitch_jitter": {
-  "value": 0.07,
+ "offer_near": {
+  "value": 26,
+  "min": 6,
+  "max": 78,
+  "step": 1
+ },
+ "offer_denied_every": {
+  "value": 1.5,
+  "min": 0.4,
+  "max": 4.5,
+  "step": 0.1
+ },
+ "hint_time_dash": {
+  "value": 4,
+  "min": 1,
+  "max": 12,
+  "step": 0.2
+ },
+ "hint_time_key": {
+  "value": 1.2,
+  "min": 0.3,
+  "max": 3.6,
+  "step": 0.05
+ },
+ "hint_time_full": {
+  "value": 1.6,
+  "min": 0.4,
+  "max": 4.8,
+  "step": 0.1
+ },
+ "hint_time_poor": {
+  "value": 1.6,
+  "min": 0.4,
+  "max": 4.8,
+  "step": 0.1
+ },
+ "hint_time_heart": {
+  "value": 1.2,
+  "min": 0.3,
+  "max": 3.6,
+  "step": 0.05
+ },
+ "hint_wall_near": {
+  "value": 60,
+  "min": 16,
+  "max": 180,
+  "step": 2
+ },
+ "score_kill": {
+  "value": 10,
   "min": 0,
-  "max": 0.2,
-  "step": 0.01
+  "max": 100,
+  "step": 1
+ },
+ "score_boss": {
+  "value": 500,
+  "min": 0,
+  "max": 2000,
+  "step": 50
+ },
+ "score_room": {
+  "value": 25,
+  "min": 0,
+  "max": 200,
+  "step": 5
+ },
+ "score_item": {
+  "value": 50,
+  "min": 0,
+  "max": 200,
+  "step": 5
+ },
+ "unlock_corrode_kills": {
+  "value": 40,
+  "min": 1,
+  "max": 200,
+  "step": 1
+ },
+ "unlock_jelly_workers": {
+  "value": 8,
+  "min": 1,
+  "max": 24,
+  "step": 1
  }
 }
